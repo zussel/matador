@@ -139,6 +139,8 @@ add_library(matador
   utils/timestamp.cpp
   utils/types.cpp
   utils/version.cpp
+  ../include/matador/query/internal/object_utils.hpp
+  query/internal/object_utils.cpp
 )
 
 include(GenerateExportHeader)

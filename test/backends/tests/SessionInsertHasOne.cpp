@@ -58,3 +58,55 @@ TEST_CASE_METHOD(SessionFixture, "Test insert object with has_one relation eager
   ger_cap = ger_result.value()->capital;
   REQUIRE(ger_cap->name == "Berlin");
 }
+
+TEST_CASE_METHOD(SessionFixture, "Test manual-key has_one resolves by owner ID", "[session][has_one][lazy][manual]") {
+  const auto result = schema.attach<user>("users")
+    .and_then([this] { return schema.attach<user_session>("user_sessions"); })
+    .and_then([this] { return manager.create(db); });
+  REQUIRE(result.is_ok());
+
+  session insert_session({bus, test::connection::dns, 4}, schema);
+  auto owner = make_object<user>(7, "owner", "password");
+  auto other_owner = make_object<user>(99, "other", "password1");
+  auto owner_without_session = make_object<user>(8, "empty", "password2");
+  auto owner_session = make_object<user_session>(42, "owner-session", owner);
+  auto unrelated_session = make_object<user_session>(7, "unrelated-session", other_owner);
+
+  auto insert_result = insert_session.insert(owner);
+  REQUIRE(insert_result.is_ok());
+  insert_result = insert_session.insert(other_owner);
+  REQUIRE(insert_result.is_ok());
+  REQUIRE(insert_session.insert(owner_without_session).is_ok());
+  REQUIRE(insert_session.insert(owner_session).is_ok());
+  REQUIRE(insert_session.insert(unrelated_session).is_ok());
+
+  session read_session({bus, test::connection::dns, 4}, schema);
+  const auto owner_result = read_session.find<user>(7);
+  REQUIRE(owner_result.is_ok());
+  const auto& loaded_owner = owner_result.value();
+  REQUIRE_FALSE(loaded_owner->session.has_primary_key());
+  REQUIRE(loaded_owner->session.primary_key().is_null());
+  auto loaded_session = loaded_owner->session.object();
+  REQUIRE(loaded_session);
+  REQUIRE(loaded_session->id == 42);
+  REQUIRE(loaded_session->session_token == "owner-session");
+  REQUIRE(loaded_owner->session.primary_key() == identifier(uint32_t{42}));
+
+  const auto unrelated_result = read_session.find<user_session>(7);
+  REQUIRE(unrelated_result.is_ok());
+  auto loaded_unrelated = unrelated_result.value();
+  REQUIRE(loaded_unrelated->session_token == "unrelated-session");
+  REQUIRE(loaded_owner->session != loaded_unrelated);
+
+  const auto reverse_result = read_session.find<user_session>(42);
+  REQUIRE(reverse_result.is_ok());
+  const auto& loaded_reverse = reverse_result.value();
+  REQUIRE(loaded_reverse->user_.primary_key() == identifier(uint32_t{7}));
+  REQUIRE(loaded_reverse->user_->id == 7);
+
+  const auto empty_result = read_session.find<user>(8);
+  REQUIRE(empty_result.is_ok());
+  const auto& loaded_empty_owner = empty_result.value();
+  REQUIRE(loaded_empty_owner->session.object() == nullptr);
+  REQUIRE(loaded_empty_owner->session.primary_key().is_null());
+}

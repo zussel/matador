@@ -22,6 +22,7 @@ struct country_pk_generator {
   country_pk_generator() = default;
   explicit country_pk_generator(std::string name)
   : name(std::move(name)) {}
+
   country_pk_generator(const unsigned int id, std::string name)
   : id(id)
   , name(std::move(name)) {}

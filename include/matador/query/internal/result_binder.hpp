@@ -89,6 +89,9 @@ public:
   template <class Type, template <class...> class Pointer>
   void on_has_one(const char *id, Pointer<Type> &x, const char * /*join_column*/,
                   const foreign_key_options & /*attr*/) {
+    if (x.empty()) {
+      x.reset(std::make_shared<object_proxy<Type>>(std::make_shared<Type>()));
+    }
     fk_result_binder_.bind(*x, id, index_++, *binder_);
   }
   template <class ContainerType>

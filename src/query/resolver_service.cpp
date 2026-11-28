@@ -1,5 +1,7 @@
 #include "matador/query/resolver_service.hpp"
 
+#include <iostream>
+
 namespace matador::query {
 void resolver_service::register_object_resolver(std::shared_ptr<abstract_resolver>&& resolver) {
   object_resolver_factory_.register_object_resolver(std::move(resolver));

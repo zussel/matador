@@ -13,13 +13,18 @@
 namespace matador::query {
 class identifier_discover_service final {
 public:
+  explicit identifier_discover_service(query_result_reader &reader, const size_t start_column_index)
+  : start_column_index_(start_column_index)
+  , reader_(reader) {
+  }
+
   explicit identifier_discover_service(query_result_reader &reader)
-  : reader_(reader) {
+  : identifier_discover_service(reader, reader.start_column_index()) {
   }
 
   template<class Type>
   identifier discover(Type &obj) {
-    column_index_ = reader_.start_column_index();
+    column_index_ = start_column_index_;
     pk_.clear();
     access::process(*this, obj);
 
@@ -56,7 +61,9 @@ public:
 
   template<class Pointer>
   void on_has_one(const char * /*id*/, Pointer &/*x*/, const char * /*join_column*/, const foreign_key_options &attr) {
-    on_foreign_key<typename Pointer::value_type>(attr.fetch());
+    if (attr.fetch() == fetch_type::Eager) {
+      on_foreign_key<typename Pointer::value_type>(attr.fetch());
+    }
   }
 
   template<class ContainerType>
@@ -103,6 +110,7 @@ private:
   }
 
 private:
+  size_t start_column_index_{};
   size_t column_index_{};
   identifier pk_;
   query_result_reader &reader_;

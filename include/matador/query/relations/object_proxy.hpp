@@ -6,6 +6,7 @@
 #include "matador/query/relations/object_resolver.hpp"
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -19,8 +20,16 @@ enum class object_state : uint8_t {
   Removed
 };
 
+struct owner_id_lookup_t {};
+inline constexpr owner_id_lookup_t owner_id_lookup{};
+
 template<class Type>
 class object_proxy final {
+  enum class object_lookup_kind : uint8_t {
+    primary_key,
+    owner_id
+  };
+
 public:
   object_proxy() = default;
 
@@ -31,11 +40,30 @@ public:
   , state_(object_state::Persistent) {
   }
 
+  // Lazy owner lookup
+  object_proxy(std::weak_ptr<object_resolver<Type>> resolver, identifier owner_id, owner_id_lookup_t)
+  : owner_id_(std::move(owner_id))
+  , resolver_(std::move(resolver))
+  , lookup_kind_(object_lookup_kind::owner_id)
+  , state_(object_state::Persistent) {
+  }
+
   // Eager
   object_proxy(std::weak_ptr<object_resolver<Type>> resolver, std::shared_ptr<Type> obj)
   : obj_(std::move(obj))
   , resolver_(std::move(resolver))
   , pk_(obj_ ? primary_key_resolver::resolve_object(*obj_).pk : identifier{})
+  , state_(obj_ ? object_state::Persistent : object_state::Detached) {
+  }
+
+  // Eager owner lookup
+  object_proxy(std::weak_ptr<object_resolver<Type>> resolver, std::shared_ptr<Type> obj,
+               identifier owner_id, owner_id_lookup_t)
+  : owner_id_(std::move(owner_id))
+  , obj_(std::move(obj))
+  , resolver_(std::move(resolver))
+  , pk_(obj_ ? primary_key_resolver::resolve_object(*obj_).pk : identifier{})
+  , lookup_kind_(object_lookup_kind::owner_id)
   , state_(obj_ ? object_state::Persistent : object_state::Detached) {
   }
 
@@ -52,16 +80,33 @@ public:
     if (!obj_) {
       pk_.clear();
       state_ = object_state::Detached;
+      ++generation_;
       return;
     }
 
     pk_ = primary_key_resolver::resolve_object(*obj_).pk;
     state_ = object_state::Persistent;
+    ++generation_;
   }
 
   void resolver(std::weak_ptr<object_resolver<Type>> resolver) {
     std::lock_guard lock(mutex_);
     resolver_ = std::move(resolver);
+    ++generation_;
+  }
+
+  void rebind_primary_key(std::weak_ptr<object_resolver<Type>> resolver, identifier pk,
+                          std::shared_ptr<Type> obj = {}) {
+    std::lock_guard lock(mutex_);
+    resolver_ = std::move(resolver);
+    lookup_kind_ = object_lookup_kind::primary_key;
+    pk_ = std::move(pk);
+    obj_ = std::move(obj);
+    if (obj_) {
+      pk_ = primary_key_resolver::resolve_object(*obj_).pk;
+      state_ = object_state::Persistent;
+    }
+    ++generation_;
   }
 
   [[nodiscard]] std::shared_ptr<Type> object() const {
@@ -73,6 +118,7 @@ public:
     obj_.reset();
     resolver_.reset();
     state_ = object_state::Detached;
+    ++generation_;
   }
 
   [[nodiscard]] void *raw_pointer() const { return static_cast<void *>(pointer()); }
@@ -133,6 +179,7 @@ public:
   void primary_key(const identifier &pk) {
     std::lock_guard lock(mutex_);
     pk_ = pk;
+    ++generation_;
   }
 
   bool is_persistent() const { return is_state(object_state::Persistent); }
@@ -151,39 +198,50 @@ public:
   }
 private:
   std::shared_ptr<Type> resolve_object() const {
-    std::shared_ptr<Type> current;
-    std::shared_ptr<object_resolver<Type>> resolver;
-    identifier pk;
+    for (;;) {
+      std::shared_ptr<object_resolver<Type>> resolver;
+      identifier lookup_id;
+      uint64_t generation;
 
-    {
-      std::lock_guard lock(mutex_);
-      if (obj_) {
+      {
+        std::lock_guard lock(mutex_);
+        if (obj_) {
+          return obj_;
+        }
+
+        resolver = resolver_.lock();
+        if (!resolver) {
+          return nullptr;
+        }
+
+        lookup_id = lookup_kind_ == object_lookup_kind::owner_id ? owner_id_ : pk_;
+        generation = generation_;
+      }
+
+      auto current = resolver->resolve(lookup_id);
+      identifier target_pk = current ? primary_key_resolver::resolve_object(*current).pk : identifier{};
+
+      {
+        std::lock_guard lock(mutex_);
+        if (generation_ != generation) {
+          continue;
+        }
+        if (!obj_ && current) {
+          obj_ = std::move(current);
+          pk_ = std::move(target_pk);
+        }
         return obj_;
       }
-
-      resolver = resolver_.lock();
-      if (!resolver) {
-        return nullptr;
-      }
-
-      pk = pk_;
-    }
-
-    current = resolver->resolve(pk);
-
-    {
-      std::lock_guard lock(mutex_);
-      if (!obj_) {
-        obj_ = std::move(current);
-      }
-      return obj_;
     }
   }
 private:
+  identifier owner_id_;
   mutable std::shared_ptr<Type> obj_{};
   mutable std::weak_ptr<object_resolver<Type>> resolver_{};
-  identifier pk_{};
+  mutable identifier pk_{};
+  object_lookup_kind lookup_kind_{object_lookup_kind::primary_key};
   object_state state_{object_state::Transient};
+  uint64_t generation_{};
   mutable std::mutex mutex_{};
 };
 }

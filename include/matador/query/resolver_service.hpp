@@ -5,6 +5,8 @@
 #include "matador/query/relations/collection_resolver.hpp"
 #include "matador/query/relations/object_resolver.hpp"
 
+#include <iostream>
+
 namespace matador::query {
 class resolver_service final {
 public:

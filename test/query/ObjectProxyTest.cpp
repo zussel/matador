@@ -1,0 +1,130 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "matador/query/mapping/access.hpp"
+#include "matador/query/relations/object_cache.hpp"
+#include "matador/query/relations/object_ptr.hpp"
+#include "matador/query/relations/object_resolver.hpp"
+
+namespace {
+using namespace matador::query;
+
+struct target {
+  uint64_t id{};
+
+  template<class Operator>
+  void process(Operator &op) { access::primary_key(op, "id", id); }
+};
+
+class recording_resolver : public object_resolver<target> {
+public:
+  std::shared_ptr<target> resolve(const identifier &id) override {
+    ++calls;
+    last_id = id;
+    return result;
+  }
+
+  int calls{};
+  identifier last_id;
+  std::shared_ptr<target> result;
+};
+
+std::shared_ptr<target> make_target(uint64_t id) {
+  auto result = std::make_shared<target>();
+  result->id = id;
+  return result;
+}
+}
+
+TEST_CASE("Owner lookup keeps target identity separate from owner identity", "[object-proxy]") {
+  constexpr uint64_t owner_id = 7;
+  constexpr uint64_t target_id = 42;
+  auto resolver = std::make_shared<recording_resolver>();
+  resolver->result = make_target(target_id);
+  auto proxy = std::make_shared<object_proxy<target>>(resolver, identifier(owner_id), owner_id_lookup);
+  object_ptr<target> pointer(proxy);
+  auto copy = pointer;
+  object_ptr<target> owner_id_target(make_target(owner_id));
+
+  REQUIRE_FALSE(pointer.has_primary_key());
+  REQUIRE(pointer.primary_key().is_null());
+  REQUIRE(pointer == copy);
+  REQUIRE(pointer != owner_id_target);
+
+  REQUIRE(pointer.object()->id == target_id);
+  REQUIRE(pointer.primary_key() == identifier(target_id));
+  REQUIRE(pointer != owner_id_target);
+  REQUIRE(resolver->calls == 1);
+  REQUIRE(resolver->last_id == identifier(owner_id));
+}
+
+TEST_CASE("Owner lookup misses do not invent a target key and can be reattached", "[object-proxy]") {
+  constexpr uint64_t owner_id = 11;
+  constexpr uint64_t target_id = 31;
+  auto resolver = std::make_shared<recording_resolver>();
+  auto proxy = std::make_shared<object_proxy<target>>(resolver, identifier(owner_id), owner_id_lookup);
+
+  REQUIRE(proxy->object() == nullptr);
+  REQUIRE(proxy->primary_key().is_null());
+  REQUIRE_FALSE(proxy->empty());
+  REQUIRE(resolver->last_id == identifier(owner_id));
+
+  resolver->result = make_target(target_id);
+  proxy->attach(nullptr);
+  REQUIRE(proxy->object()->id == target_id);
+  REQUIRE(proxy->primary_key() == identifier(target_id));
+  REQUIRE(resolver->calls == 2);
+
+  proxy->attach(make_target(55));
+  REQUIRE(proxy->primary_key() == identifier(uint64_t{55}));
+  proxy->attach(nullptr);
+  REQUIRE(proxy->primary_key().is_null());
+  REQUIRE(proxy->object()->id == target_id);
+  REQUIRE(proxy->primary_key() == identifier(target_id));
+  REQUIRE(resolver->last_id == identifier(owner_id));
+}
+
+TEST_CASE("Expired owner resolver leaves target identity unknown", "[object-proxy]") {
+  std::shared_ptr<object_proxy<target>> proxy;
+  {
+    auto resolver = std::make_shared<recording_resolver>();
+    proxy = std::make_shared<object_proxy<target>>(resolver, identifier(uint64_t{19}), owner_id_lookup);
+  }
+
+  REQUIRE(proxy->empty());
+  REQUIRE(proxy->object() == nullptr);
+  REQUIRE(proxy->primary_key().is_null());
+}
+
+TEST_CASE("Eager owner lookup retains its owner ID after detaching the loaded target", "[object-proxy]") {
+  constexpr uint64_t owner_id = 23;
+  constexpr uint64_t target_id = 46;
+  auto resolver = std::make_shared<recording_resolver>();
+  resolver->result = make_target(target_id);
+  auto proxy = std::make_shared<object_proxy<target>>(
+    resolver, make_target(target_id), identifier(owner_id), owner_id_lookup);
+
+  REQUIRE(proxy->primary_key() == identifier(target_id));
+  proxy->attach(nullptr);
+  REQUIRE(proxy->primary_key().is_null());
+  REQUIRE(proxy->object()->id == target_id);
+  REQUIRE(resolver->calls == 1);
+  REQUIRE(resolver->last_id == identifier(owner_id));
+}
+
+TEST_CASE("Cache import rebinds owner lookup to the target primary key", "[object-proxy]") {
+  constexpr uint64_t owner_id = 29;
+  constexpr uint64_t target_id = 58;
+  auto proxy = std::make_shared<object_proxy<target>>(
+    std::weak_ptr<object_resolver<target>>{}, identifier(owner_id), owner_id_lookup);
+  auto resolver = std::make_shared<recording_resolver>();
+  resolver->result = make_target(target_id);
+  matador::utils::message_bus bus;
+  object_cache cache(bus);
+
+  REQUIRE(cache.import(identifier(target_id), proxy, resolver));
+  REQUIRE(proxy->primary_key() == identifier(target_id));
+  REQUIRE(cache.acquire_proxy<target>(identifier(target_id), resolver) == proxy);
+  REQUIRE(proxy->object()->id == target_id);
+  REQUIRE(resolver->calls == 1);
+  REQUIRE(resolver->last_id == identifier(target_id));
+}

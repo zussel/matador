@@ -12,6 +12,7 @@
 #include "matador/query/model/record.hpp"
 #include "matador/query/interface/query_result_reader.hpp"
 #include "matador/query/internal/collection_utils.hpp"
+#include "matador/query/internal/object_utils.hpp"
 #include "matador/query/internal/identifier_discover_service.hpp"
 #include "matador/query/internal/identifier_reader.hpp"
 #include "matador/query/internal/primary_key_reader.hpp"
@@ -30,6 +31,7 @@
 #include <typeindex>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace matador::query {
 class query_result_impl {
@@ -115,10 +117,31 @@ private:
     std::stack<std::type_index> &stack_;
   };
 
+  class owner_context_guard {
+  public:
+    owner_context_guard(std::stack<object_key> &stack, std::type_index type, identifier id)
+    : stack_(stack) {
+      stack_.push(object_key{type, std::move(id)});
+    }
+
+    ~owner_context_guard() {
+      stack_.pop();
+    }
+
+    owner_context_guard(const owner_context_guard &) = delete;
+    owner_context_guard &operator=(const owner_context_guard &) = delete;
+
+  private:
+    std::stack<object_key> &stack_;
+  };
+
   template<class Type>
   std::shared_ptr<Type> read_eager_object() {
-    type_stack_guard guard(type_stack_, typeid(Type));
     auto obj = std::make_shared<Type>();
+    identifier_discover_service resolver(*reader_, column_index_);
+    auto owner_id = resolver.discover(*obj);
+    owner_context_guard owner_guard(owner_context_stack_, typeid(Type), std::move(owner_id));
+    type_stack_guard guard(type_stack_, typeid(Type));
     access::process(*this, *obj);
     return obj;
   }
@@ -132,6 +155,7 @@ private:
   identifier_reader id_reader_;
   primary_key_reader pk_reader_;
   std::stack<std::type_index> type_stack_;
+  std::stack<object_key> owner_context_stack_;
   identifier current_pk_{};
   identifier last_pk_{};
   std::unordered_set<collection_composite_key, collection_composite_key_hash> initialized_collections_;
@@ -157,12 +181,14 @@ void query_result_impl::on_belongs_to(const char*, PointerType& x, const foreign
 
 template <class PointerType>
 void query_result_impl::on_has_one(const char*, object_ptr<PointerType>& x, const char *join_column, const foreign_key_options& attr) {
-  const auto resolver = resolver_->joined_object_resolver<PointerType>(result_type_, join_column);
+  const auto &owner_type = owner_context_stack_.empty() ? result_type_ : owner_context_stack_.top().type;
+  const auto owner_id = owner_context_stack_.empty() ? current_pk_ : owner_context_stack_.top().id;
+  const auto resolver = resolver_->joined_object_resolver<PointerType>(owner_type, join_column);
   if (attr.fetch() == fetch_type::Lazy) {
-    x.reset(std::make_shared<object_proxy<PointerType>>(resolver, current_pk_));
+    x.reset(std::make_shared<object_proxy<PointerType>>(resolver, owner_id, owner_id_lookup));
   } else {
     auto obj = read_eager_object<PointerType>();
-    object_ptr<PointerType> ptr(std::make_shared<object_proxy<PointerType>>(resolver, obj));
+    object_ptr<PointerType> ptr(std::make_shared<object_proxy<PointerType>>(resolver, obj, owner_id, owner_id_lookup));
     x = ptr.primary_key().is_valid() ? std::move(ptr) : nullobj;
   }
 }

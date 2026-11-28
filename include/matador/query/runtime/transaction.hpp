@@ -2,6 +2,7 @@
 #define MATADOR_QUERY_TRANSACTION_HPP
 
 #include "matador/query/internal/execute_step.hpp"
+#include "matador/query/internal/object_utils.hpp"
 
 #include "matador/utils/error.hpp"
 #include "matador/utils/result.hpp"
@@ -13,23 +14,6 @@
 namespace matador::query {
 class session;
 class basic_schema;
-
-// Eindeutiger Schlüssel für die Identity Map (Typ + ID)
-struct EntityKey {
-  std::type_index type;
-  identifier id; // Einfachheitshalber als String, alternativ std::any mit Custom Comparator
-
-  bool operator==(const EntityKey& other) const {
-    return type == other.type && id == other.id;
-  }
-};
-
-// Hash-Funktion für EntityKey, damit er in unordered_map genutzt werden kann
-struct EntityKeyHash {
-  std::size_t operator()(const EntityKey& k) const {
-    return k.type.hash_code() ^ k.id.hash();
-  }
-};
 
 struct tracked_entity {
   std::shared_ptr<void> entity;

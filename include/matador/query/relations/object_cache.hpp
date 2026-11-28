@@ -4,6 +4,7 @@
 #include "matador/query/model/identifier.hpp"
 #include "matador/query/relations/object_proxy.hpp"
 #include "matador/query/relations/object_resolver.hpp"
+#include "matador/query/internal/object_utils.hpp"
 
 #include "matador/utils/message_bus.hpp"
 
@@ -167,12 +168,10 @@ public:
         }
       }
 
-      proxy->primary_key(id);
-      proxy->resolver(std::move(weak_resolver));
+      proxy->rebind_primary_key(std::move(weak_resolver), id, obj);
 
       if (obj) {
         entry->entity = obj;
-        proxy->attach(std::move(obj));
       }
 
       entry->proxy = proxy;
@@ -183,12 +182,10 @@ public:
     auto entry_ptr = std::make_unique<cache_entry<Type>>();
     auto *entry = entry_ptr.get();
 
-    proxy->primary_key(id);
-    proxy->resolver(std::move(weak_resolver));
+    proxy->rebind_primary_key(std::move(weak_resolver), id, obj);
 
     if (obj) {
       entry->entity = obj;
-      proxy->attach(std::move(obj));
     }
 
     entry->proxy = proxy;
@@ -341,27 +338,9 @@ public:
   }
 
 private:
-  struct key {
-    std::type_index type;
-    identifier id{};
-    bool operator==(key const &other) const {
-      return type == other.type && id == other.id;
-    }
-  };
-
-  struct key_hash {
-    size_t operator()(key const &k) const noexcept {
-      // (3) robustere Hash-Kombination als XOR
-      size_t seed = std::hash<std::type_index>()(k.type);
-      const size_t h2 = std::hash<identifier>()(k.id);
-      seed ^= h2 + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2);
-      return seed;
-    }
-  };
-
   template<typename T>
-  static key make_key(const identifier &id) {
-    return key{std::type_index(typeid(T)), id};
+  static object_key make_key(const identifier &id) {
+    return object_key{std::type_index(typeid(T)), id};
   }
 
   // (4) Debug-Absicherung für type-erased Casts
@@ -409,7 +388,7 @@ private:
   }
 
   template<typename Type>
-  void prune_if_dead_typed(typename std::unordered_map<key, std::unique_ptr<cache_entry_base>, key_hash>::iterator &it) {
+  void prune_if_dead_typed(typename std::unordered_map<object_key, std::unique_ptr<cache_entry_base>, object_key_hash>::iterator &it) {
       (void)Type{}; // T bleibt im Interface, damit bestehende Call-Sites unverändert bleiben können.
       prune_if_dead(it);
   }
@@ -417,7 +396,7 @@ private:
 private:
   mutable std::shared_mutex mutex_{};
   utils::message_bus &bus_;
-  std::unordered_map<key, std::unique_ptr<cache_entry_base>, key_hash> map_;
+  std::unordered_map<object_key, std::unique_ptr<cache_entry_base>, object_key_hash> map_;
 };
 
 // --- Inline Anpassungen: typed prune nach Zugriff (damit wir T haben) ---

@@ -116,7 +116,7 @@ public:
     auto producer = std::make_unique<object_resolver_producer<typename PointerType::value_type>>(
         schema_, *it->info().table(), join_column, root_type_);
 
-    const collection_composite_key key{root_type_, typeid(PointerType::value_type), join_column};
+    const collection_composite_key key{root_type_, typeid(typename PointerType::value_type), join_column};
     registry_.register_joined_object_producer(key, std::move(producer));
   }
 

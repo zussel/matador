@@ -22,6 +22,7 @@ add_executable(MatadorTests
     query/InsertIntermediateTest.cpp
     query/InsertQueryBuilderTest.cpp
     query/MetaTableMacroTest.cpp
+    query/ObjectProxyTest.cpp
     query/QueryBuilderTest.cpp
     query/QueryResultImplTest.cpp
     query/RelationCompleterTest.cpp

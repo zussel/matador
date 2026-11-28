@@ -132,6 +132,128 @@ struct parent {
   }
 };
 
+struct lazy_parent {
+  uint64_t id{};
+  matador::query::object_ptr<child> child_;
+
+  template<class Operator>
+  void process(Operator &op) {
+    namespace access = matador::query::access;
+    access::primary_key(op, "parent_id", id);
+    access::has_one(op, "child", child_, "parent_id", matador::CascadeNoneFetchLazy);
+  }
+};
+
+struct relation_user {
+  uint64_t id{};
+  std::string name;
+
+  template<class Operator>
+  void process(Operator &op) {
+    namespace access = matador::query::access;
+    access::primary_key(op, "user_id", id);
+    access::attribute(op, "name", name);
+  }
+};
+
+struct relation_session {
+  uint64_t id{};
+  matador::query::object_ptr<relation_user> user_;
+
+  template<class Operator>
+  void process(Operator &op) {
+    namespace access = matador::query::access;
+    access::primary_key(op, "session_id", id);
+    access::belongs_to(op, "user_id", user_, matador::CascadeNoneFetchLazy);
+  }
+};
+
+struct nested_leaf {
+  uint64_t id{};
+  std::string name;
+
+  template<class Operator>
+  void process(Operator &op) {
+    namespace access = matador::query::access;
+    access::primary_key(op, "leaf_id", id);
+    access::attribute(op, "leaf_name", name);
+  }
+};
+
+struct nested_owner {
+  matador::query::object_ptr<nested_leaf> leaf_;
+  uint64_t id{};
+  std::string name;
+
+  template<class Operator>
+  void process(Operator &op) {
+    namespace access = matador::query::access;
+    access::has_one(op, "leaf", leaf_, "owner_id", matador::CascadeNoneFetchLazy);
+    access::primary_key(op, "owner_id", id);
+    access::attribute(op, "owner_name", name);
+  }
+};
+
+struct nested_root {
+  uint64_t id{};
+  matador::query::object_ptr<nested_owner> owner_;
+  matador::query::object_ptr<nested_leaf> leaf_;
+
+  template<class Operator>
+  void process(Operator &op) {
+    namespace access = matador::query::access;
+    access::primary_key(op, "root_id", id);
+    access::has_one(op, "owner", owner_, "root_id", matador::CascadeNoneFetchEager);
+    access::has_one(op, "leaf", leaf_, "root_id", matador::CascadeNoneFetchLazy);
+  }
+};
+
+class joined_child_resolver : public matador::query::joined_object_resolver<child> {
+public:
+  explicit joined_child_resolver(const std::type_index &root_type)
+  : joined_object_resolver(root_type, "parent_id") {}
+
+  std::shared_ptr<child> resolve(const matador::query::identifier &id) override {
+    ++calls;
+    last_id = id;
+    return result;
+  }
+
+  int calls{};
+  matador::query::identifier last_id;
+  std::shared_ptr<child> result;
+};
+
+class relation_user_resolver : public matador::query::object_resolver<relation_user> {
+public:
+  std::shared_ptr<relation_user> resolve(const matador::query::identifier &id) override {
+    ++calls;
+    last_id = id;
+    return result;
+  }
+
+  int calls{};
+  matador::query::identifier last_id;
+  std::shared_ptr<relation_user> result;
+};
+
+template<class Type>
+class recording_joined_resolver : public matador::query::joined_object_resolver<Type> {
+public:
+  recording_joined_resolver(const std::type_index &owner_type, const std::string& join_column)
+  : matador::query::joined_object_resolver<Type>(owner_type, std::move(join_column)) {}
+
+  std::shared_ptr<Type> resolve(const matador::query::identifier &id) override {
+    ++calls;
+    last_id = id;
+    return result;
+  }
+
+  int calls{};
+  matador::query::identifier last_id;
+  std::shared_ptr<Type> result;
+};
+
 struct collection_parent {
   uint64_t id{};
   matador::query::collection<matador::query::object_ptr<child>> children;
@@ -145,11 +267,13 @@ struct collection_parent {
 };
 
 template<class Type>
-matador::query::query_result_impl make_result(std::vector<std::vector<cell>> rows) {
+matador::query::query_result_impl make_result(
+  std::vector<std::vector<cell>> rows,
+  std::shared_ptr<matador::query::resolver_service> resolver = std::make_shared<matador::query::resolver_service>()) {
   return {
     std::make_unique<result_reader>(std::move(rows)),
     {},
-    std::make_shared<matador::query::resolver_service>(),
+    resolver,
     typeid(Type)
   };
 }
@@ -165,20 +289,123 @@ TEST_CASE("query_result_impl reads a revision once", "[query_result_impl]") {
 }
 
 TEST_CASE("query_result_impl handles eager has_one rows", "[query_result_impl]") {
+  auto service = std::make_shared<matador::query::resolver_service>();
+  auto joined_resolver = std::make_shared<joined_child_resolver>(typeid(parent));
+  joined_resolver->result = std::make_shared<child>(child{2, "child"});
+  service->register_joined_object_resolver(
+    std::static_pointer_cast<matador::query::abstract_resolver>(
+      std::static_pointer_cast<matador::query::object_resolver<child>>(joined_resolver)),
+    typeid(parent), "parent_id");
   auto result = make_result<parent>({
     {{uint64_t{1}, uint64_t{2}, std::string{"child"}}},
     {{uint64_t{3}, uint64_t{0}, std::string{""}}}
-  });
+  }, service);
   parent model;
 
   REQUIRE(result.fetch(model));
   REQUIRE(model.child_);
   REQUIRE(model.child_->id == 2);
   REQUIRE(model.child_->name == "child");
+  REQUIRE(model.child_.primary_key() == matador::query::identifier(uint64_t{2}));
+  model.child_.proxy()->attach(nullptr);
+  REQUIRE(model.child_->id == 2);
+  REQUIRE(joined_resolver->calls == 1);
+  REQUIRE(joined_resolver->last_id == matador::query::identifier(uint64_t{1}));
 
   model = {};
   REQUIRE(result.fetch(model));
   REQUIRE(model.child_ == matador::query::nullobj);
+}
+
+TEST_CASE("query_result_impl resolves lazy has_one by its owner ID", "[query_result_impl]") {
+  auto service = std::make_shared<matador::query::resolver_service>();
+  auto joined_resolver = std::make_shared<joined_child_resolver>(typeid(lazy_parent));
+  joined_resolver->result = std::make_shared<child>(child{42, "child"});
+  service->register_joined_object_resolver(
+    std::static_pointer_cast<matador::query::abstract_resolver>(
+      std::static_pointer_cast<matador::query::object_resolver<child>>(joined_resolver)),
+    typeid(lazy_parent), "parent_id");
+  auto result = make_result<lazy_parent>({{{uint64_t{7}}}}, service);
+  lazy_parent model;
+
+  REQUIRE(result.fetch(model));
+  REQUIRE_FALSE(model.child_.has_primary_key());
+  REQUIRE(model.child_.primary_key().is_null());
+  auto same_id_as_owner = matador::query::object_ptr<child>(std::make_shared<child>(child{7, "unrelated"}));
+  REQUIRE(model.child_ != same_id_as_owner);
+
+  REQUIRE(model.child_->id == 42);
+  REQUIRE(model.child_.primary_key() == matador::query::identifier(uint64_t{42}));
+  REQUIRE(model.child_ != same_id_as_owner);
+  REQUIRE(joined_resolver->calls == 1);
+  REQUIRE(joined_resolver->last_id == matador::query::identifier(uint64_t{7}));
+}
+
+TEST_CASE("query_result_impl keeps belongs_to lookup primary-key based", "[query_result_impl]") {
+  auto service = std::make_shared<matador::query::resolver_service>();
+  auto user_resolver = std::make_shared<relation_user_resolver>();
+  user_resolver->result = std::make_shared<relation_user>(relation_user{7, "user"});
+  service->register_object_resolver(std::static_pointer_cast<matador::query::abstract_resolver>(user_resolver));
+  auto result = make_result<relation_session>({{{uint64_t{42}, uint64_t{7}}}}, service);
+  relation_session model;
+
+  REQUIRE(result.fetch(model));
+  REQUIRE(model.user_.primary_key() == matador::query::identifier(uint64_t{7}));
+  REQUIRE(model.user_->id == 7);
+  REQUIRE(model.user_.primary_key() == matador::query::identifier(uint64_t{7}));
+  REQUIRE(user_resolver->calls == 1);
+  REQUIRE(user_resolver->last_id == matador::query::identifier(uint64_t{7}));
+}
+
+TEST_CASE("query_result_impl uses the immediate eager owner for nested lazy has_one", "[query_result_impl]") {
+  auto service = std::make_shared<matador::query::resolver_service>();
+  auto owner_resolver = std::make_shared<recording_joined_resolver<nested_owner>>(typeid(nested_root), "root_id");
+  owner_resolver->result = std::make_shared<nested_owner>();
+  owner_resolver->result->id = 17;
+  owner_resolver->result->name = "owner";
+  service->register_joined_object_resolver(
+    std::static_pointer_cast<matador::query::abstract_resolver>(
+      std::static_pointer_cast<matador::query::object_resolver<nested_owner>>(owner_resolver)),
+    typeid(nested_root), "root_id");
+
+  auto nested_leaf_resolver =
+    std::make_shared<recording_joined_resolver<nested_leaf>>(typeid(nested_owner), "owner_id");
+  nested_leaf_resolver->result = std::make_shared<nested_leaf>(nested_leaf{99, "nested"});
+  service->register_joined_object_resolver(
+    std::static_pointer_cast<matador::query::abstract_resolver>(
+      std::static_pointer_cast<matador::query::object_resolver<nested_leaf>>(nested_leaf_resolver)),
+    typeid(nested_owner), "owner_id");
+
+  auto root_leaf_resolver =
+    std::make_shared<recording_joined_resolver<nested_leaf>>(typeid(nested_root), "root_id");
+  root_leaf_resolver->result = std::make_shared<nested_leaf>(nested_leaf{88, "root"});
+  service->register_joined_object_resolver(
+    std::static_pointer_cast<matador::query::abstract_resolver>(
+      std::static_pointer_cast<matador::query::object_resolver<nested_leaf>>(root_leaf_resolver)),
+    typeid(nested_root), "root_id");
+
+  auto result = make_result<nested_root>({
+    {{uint64_t{1}, uint64_t{17}, std::string{"owner"}}},
+    {{uint64_t{1}, uint64_t{17}, std::string{"owner"}}},
+    {{uint64_t{2}, uint64_t{0}, std::string{""}}}
+  }, service);
+  nested_root model;
+
+  REQUIRE(result.fetch(model));
+  REQUIRE(model.id == 1);
+  REQUIRE(model.owner_->id == 17);
+  REQUIRE(model.owner_->name == "owner");
+  REQUIRE_FALSE(model.owner_->leaf_.has_primary_key());
+  REQUIRE(model.owner_->leaf_->id == 99);
+  REQUIRE(nested_leaf_resolver->calls == 1);
+  REQUIRE(nested_leaf_resolver->last_id == matador::query::identifier(uint64_t{17}));
+  REQUIRE(model.leaf_->id == 88);
+  REQUIRE(root_leaf_resolver->calls == 1);
+  REQUIRE(root_leaf_resolver->last_id == matador::query::identifier(uint64_t{1}));
+
+  REQUIRE(result.fetch(model));
+  REQUIRE(model.id == 2);
+  REQUIRE(model.owner_ == matador::query::nullobj);
 }
 
 TEST_CASE("query_result_impl resets and deduplicates eager collections per parent", "[query_result_impl]") {
