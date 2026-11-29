@@ -12,6 +12,7 @@ enum class cascade_type : uint8_t {
   Remove = 1,                      /**< Cascade type remove */
   Update = 2,                      /**< Cascade type update */
   Insert = 4,                      /**< Cascade type insert */
+  Upsert = Insert | Update,        /**< Cascade type insert and update */
   All = Remove | Update | Insert   /**< Cascade type all */
 };
 

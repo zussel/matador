@@ -305,5 +305,5 @@ TEST_CASE("Test delete builder has many to many", "[query][delete_query_builder]
   for (const auto &stmt : stmts) {
     std::cout << stmt->ctx().sql << std::endl;
   }
-  REQUIRE(stmts.size() == 7);
+  REQUIRE(stmts.size() == 4);
 }

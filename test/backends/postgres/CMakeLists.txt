@@ -18,6 +18,8 @@ set(TEST_SOURCES
   ../tests/QueryStatementTests.cpp
   ../tests/QueryTest.cpp
   ../tests/SchemaManagerTest.cpp
+  ../tests/SessionDeleteHasMany.cpp
+  ../tests/SessionDeleteHasManyToMany.cpp
   ../tests/SessionInsertBelongsTo.cpp
   ../tests/SessionInsertHasMany.cpp
   ../tests/SessionInsertHasManyToManyTest.cpp

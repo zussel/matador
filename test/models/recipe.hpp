@@ -50,7 +50,7 @@ struct recipe {
   void process(Operator &op) {
     query::access::primary_key(op, "id", id);
     query::access::attribute(op, "name", name, UniqueVarChar255);
-    query::access::has_many_to_many(op, "recipe_ingredients", ingredients, CascadeAllFetchLazy);
+    query::access::has_many_to_many(op, "recipe_ingredients", ingredients, CascadeUpsertFetchLazy);
   }
 };
 
@@ -77,7 +77,7 @@ struct ingredient_pk_generator {
   void process(Operator &op) {
     query::access::primary_key(op, "id", id, PkAttribute);
     query::access::attribute(op, "name", name, UniqueVarChar255);
-    query::access::has_many_to_many(op, "recipe_ingredients", recipes, "ingredient_id", "recipe_id", CascadeAllFetchEager);
+    query::access::has_many_to_many(op, "recipe_ingredients", recipes, "ingredient_id", "recipe_id", CascadeUpsertFetchEager);
   }
 };
 
@@ -99,7 +99,7 @@ struct recipe_pk_generator {
   void process(Operator &op) {
     query::access::primary_key(op, "id", id, PkAttribute);
     query::access::attribute(op, "name", name, UniqueVarChar255);
-    query::access::has_many_to_many(op, "recipe_ingredients", ingredients, CascadeAllFetchLazy);
+    query::access::has_many_to_many(op, "recipe_ingredients", ingredients, CascadeUpsertFetchLazy);
   }
 };
 

@@ -195,10 +195,6 @@ private:
                                      const foreign_key_options &attr,
                                      RelationKeyFactory make_relation_key,
                                      RelationFactory make_relation) {
-    if (!attr.cascade().has(cascade_type::Remove)) {
-      return;
-    }
-
     const auto key = make_relation_key(id);
     if (ctx_.processing_many_to_many_relations_.find(key) != ctx_.processing_many_to_many_relations_.end()) {
       return;
@@ -235,6 +231,11 @@ private:
       if (!result) {
         throw error_exception(result.release_error());
       }
+
+      if (!attr.cascade().has(cascade_type::Remove)) {
+        continue;
+      }
+
       result = processor.build(obj, true);
       if (!result) {
         throw error_exception(result.release_error());

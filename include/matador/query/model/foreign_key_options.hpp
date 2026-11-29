@@ -30,6 +30,8 @@ private:
 namespace matador {
 const query::foreign_key_options CascadeNoneFetchLazy {};
 const query::foreign_key_options CascadeNoneFetchEager {query::fetch_type::Eager};
+const query::foreign_key_options CascadeUpsertFetchLazy {query::cascade_type::Upsert};
+const query::foreign_key_options CascadeUpsertFetchEager {query::cascade_type::Upsert, query::fetch_type::Eager};
 const query::foreign_key_options CascadeAllFetchLazy {query::cascade_type::All, query::fetch_type::Lazy};
 const query::foreign_key_options CascadeAllFetchEager {query::cascade_type::All, query::fetch_type::Eager};
 }
