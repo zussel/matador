@@ -52,12 +52,12 @@ statement &statement::bind(const size_t pos, std::string &val, const size_t size
 
 result<execute_result, error> statement::execute() const {
   logger_->on_execute(statement_proxy_->sql());
-  std::cout << statement_proxy_->sql() << std::endl;
+  // std::cout << statement_proxy_->sql() << std::endl;
   return statement_proxy_->execute(*bindings_);
 }
 
 result<query_result<record>, error> statement::fetch() const {
-  std::cout << statement_proxy_->sql() << std::endl;
+  // std::cout << statement_proxy_->sql() << std::endl;
   auto result = statement_proxy_->fetch(*bindings_);
   if (!result.is_ok()) {
     return failure(result.err());
@@ -74,7 +74,7 @@ result<query_result<record>, error> statement::fetch() const {
 
 result<std::optional<record>, error> statement::fetch_one() const {
   logger_->on_fetch(statement_proxy_->sql());
-  std::cout << statement_proxy_->sql() << std::endl;
+  // std::cout << statement_proxy_->sql() << std::endl;
   auto result = statement_proxy_->fetch(*bindings_);
   if (!result.is_ok()) {
     return failure(result.err());

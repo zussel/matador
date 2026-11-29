@@ -78,6 +78,8 @@ if(ENABLE_CODE_COVERAGE)
     )
 endif()
 
+add_subdirectory(benchmark)
+
 if(MATADOR_BUILD_POSTGRESQL)
     add_subdirectory(backends/postgres)
 endif()
