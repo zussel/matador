@@ -18,6 +18,7 @@ set(TEST_SOURCES
   ../tests/QueryStatementTests.cpp
   ../tests/QueryTest.cpp
   ../tests/SchemaManagerTest.cpp
+  ../tests/SequenceTest.cpp
   ../tests/SessionDeleteHasMany.cpp
   ../tests/SessionDeleteHasManyToMany.cpp
   ../tests/SessionInsertBelongsTo.cpp
@@ -25,8 +26,10 @@ set(TEST_SOURCES
   ../tests/SessionInsertHasManyToManyTest.cpp
   ../tests/SessionInsertHasOne.cpp
   ../tests/SessionTest.cpp
+  ../tests/StatementTest.cpp
   ../tests/fixtures/QueryFixture.cpp
   ../tests/fixtures/SchemaFixture.cpp
+  ../tests/fixtures/SequenceFixture.cpp
   ../tests/fixtures/SessionFixture.cpp
 
   # Backend-agnostic tests from ../ can be added here, e.g. ../ColorEnumTraits.cpp
