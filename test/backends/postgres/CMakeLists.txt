@@ -27,10 +27,13 @@ set(TEST_SOURCES
   ../tests/SessionInsertHasOne.cpp
   ../tests/SessionTest.cpp
   ../tests/StatementTest.cpp
+  ../tests/TableSequenceTest.cpp
+  ../tests/TypeTraitsTest.cpp
   ../tests/fixtures/QueryFixture.cpp
   ../tests/fixtures/SchemaFixture.cpp
   ../tests/fixtures/SequenceFixture.cpp
   ../tests/fixtures/SessionFixture.cpp
+  ../tests/fixtures/TableSequenceFixture.cpp
 
   # Backend-agnostic tests from ../ can be added here, e.g. ../ColorEnumTraits.cpp
 )

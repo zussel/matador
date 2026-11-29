@@ -13,7 +13,7 @@ struct coordinate {
 };
 }
 
-namespace matador::access {
+namespace matador::query::access {
 template<class Operator>
 void attribute(Operator &op, const char *id, test::coordinate &value, const query::column_options &attr = NullAttributes) {
   attribute(op, (std::string(id) + "_x").c_str(), value.x, attr);

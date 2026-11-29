@@ -15,6 +15,7 @@ namespace matador::query {
 
 class table;
 class fetchable_query;
+class column_expression;
 
 // ReSharper disable CppNonExplicitConvertingConstructor
 class column {
@@ -58,6 +59,8 @@ public:
     const std::shared_ptr<abstract_column_expression>& expression,
     std::string alias = ""
   );
+
+  [[nodiscard]] static column make_expression(column_expression&& expression);
 
   [[nodiscard]] static column make_query(
     fetchable_query&& query,
@@ -192,6 +195,11 @@ private:
     utils::basic_type type{utils::basic_type::Unknown};
   };
 
+  struct expression_column {
+    std::shared_ptr<abstract_column_expression> expression;
+    utils::basic_type type{utils::basic_type::Unknown};
+  };
+
   struct query_function {
     query_functions function{query_functions::None};
     plain_column column;
@@ -199,7 +207,7 @@ private:
 
   using column_value = std::variant<
     plain_column,
-    std::shared_ptr<abstract_column_expression>,
+    expression_column,
     query_function,
     std::shared_ptr<fetchable_query>
   >;
@@ -207,6 +215,9 @@ private:
   static std::string build_canonical_name(const class table *tab, const std::string& name);
   [[nodiscard]] const plain_column* plain() const;
   [[nodiscard]] plain_column* plain();
+
+  [[nodiscard]] const expression_column* expression_col() const;
+  [[nodiscard]] expression_column* expression_col();
 
 private:
   friend class table;

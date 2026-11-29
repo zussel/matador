@@ -1,7 +1,8 @@
 #include "matador/query/model/column.hpp"
 
-#include "matador/query/model/table.hpp"
+#include "matador/query/expression/column_expression.hpp"
 #include "matador/query/intermediates/fetchable_query.hpp"
+#include "matador/query/model/table.hpp"
 
 #include <stdexcept>
 #include <utility>
@@ -94,10 +95,7 @@ column column::make_query_function(
   };
 }
 
-column column::make_expression(
-  const std::shared_ptr<abstract_column_expression>& expression,
-  std::string alias
-) {
+column column::make_expression(const std::shared_ptr<abstract_column_expression>& expression, std::string alias ) {
   if (!expression) {
     throw std::invalid_argument("Expression column must not be null");
   }
@@ -118,6 +116,10 @@ column column::make_query(fetchable_query &&query, std::string alias) {
   return column{std::move(alias), std::move(query)};
 }
 
+column column::make_expression(column_expression &&expression) {
+  return make_expression(std::shared_ptr(expression.release()));
+}
+
 column::column(const class table *tab,
                std::string name,
                std::string alias,
@@ -131,7 +133,7 @@ column::column(const class table *tab,
   plain_column plain{tab, std::move(name), index, type};
 
   if (expression) {
-    value_ = expression;
+    value_ = {expression_column{expression, type}};
   } else if (func != query_functions::None) {
     value_ = query_function{func, std::move(plain)};
   } else {
@@ -149,8 +151,9 @@ bool column::equals(const column &x) const {
     return false;
   }
 
-  if (const auto* expression = std::get_if<std::shared_ptr<abstract_column_expression>>(&value_)) {
-    return *expression == std::get<std::shared_ptr<abstract_column_expression>>(x.value_);
+  if (const auto *expression_value = expression_col(); expression_value != nullptr) {
+    const auto* other_expression_value = x.expression_col();
+    return other_expression_value != nullptr && expression_value->expression == other_expression_value->expression;
   }
 
   const auto* plain_column = plain();
@@ -203,18 +206,31 @@ const std::string& column::result_name() const {
 }
 
 utils::basic_type column::type() const {
-  const auto* plain_column = plain();
-  return plain_column == nullptr ? utils::basic_type::Unknown : plain_column->type;
+  if (const auto* plain_column = plain(); plain_column != nullptr) {
+    return plain_column->type;
+  }
+
+  if (const auto* expression_value = expression_col(); expression_value != nullptr) {
+    return expression_value->type;
+  }
+
+  return utils::basic_type::Unknown;
 }
 
 bool column::type(const utils::basic_type t) {
-  auto* plain_column = plain();
-  if (plain_column == nullptr) {
-    return false;
+  if (auto* plain_column = plain(); plain_column != nullptr) {
+    plain_column->type = t;
+
+    return true;
   }
 
-  plain_column->type = t;
-  return true;
+  if (auto* expression_value = expression_col()) {
+    expression_value->type = t;
+
+    return true;
+  }
+
+  return false;
 }
 
 column_constraints column::constraints() const {
@@ -242,8 +258,7 @@ bool column::is_function() const {
 }
 
 bool column::is_expression() const {
-  const auto* expression = std::get_if<std::shared_ptr<abstract_column_expression>>(&value_);
-  return expression != nullptr && static_cast<bool>(*expression);
+  return std::holds_alternative<expression_column>(value_);
 }
 
 bool column::is_query() const {
@@ -336,8 +351,10 @@ const fetchable_query& column::query() const {
 }
 
 std::shared_ptr<abstract_column_expression> column::expression() const {
-  const auto* expression = std::get_if<std::shared_ptr<abstract_column_expression>>(&value_);
-  return expression == nullptr ? nullptr : *expression;
+  if (const auto* expression_value = std::get_if<expression_column>(&value_)) {
+    return expression_value->expression;
+  }
+  return nullptr;
 }
 
 std::string column::build_canonical_name(const class table* tab, const std::string& name) {
@@ -360,6 +377,20 @@ column::plain_column* column::plain() {
   }
   if (auto* function = std::get_if<query_function>(&value_)) {
     return &function->column;
+  }
+  return nullptr;
+}
+
+const column::expression_column *column::expression_col() const {
+  if (const auto* expression_value = std::get_if<expression_column>(&value_)) {
+    return expression_value;
+  }
+  return nullptr;
+}
+
+column::expression_column *column::expression_col() {
+  if (auto* expression_value = std::get_if<expression_column>(&value_)) {
+    return expression_value;
   }
   return nullptr;
 }
