@@ -114,8 +114,9 @@ void postgres_parameter_binder::write_value(const size_t pos, const char *x, siz
 }
 
 void postgres_parameter_binder::write_value(const size_t pos, const std::string &x) {
-  bind_data_.values[pos] = x.data();
-  bind_data_.lengths[pos] = static_cast<int>(x.size());
+  bind_data_.strings[pos] = x;
+  bind_data_.values[pos] = bind_data_.strings[pos].c_str();
+  bind_data_.lengths[pos] = static_cast<int>(bind_data_.strings[pos].size());
   bind_data_.formats[pos] = 0;
 }
 
