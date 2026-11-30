@@ -9,21 +9,27 @@
 #include "matador/query/model/foreign_key_options.hpp"
 #include "matador/query/model/primary_key_options.hpp"
 
+#include "matador/utils/types.hpp"
+
 #include <string>
 
 namespace matador::test {
 struct order;
 
 struct category {
-  unsigned int id{};
+  int id{};
   std::string name;
+  std::string description;
+  utils::blob_type_t picture{};
 
   template<class Operator>
   void process(Operator &op) {
     namespace field = query::access;
     using namespace matador::utils;
-    field::primary_key(op, "id", id);
-    field::attribute(op, "name", name, UniqueVarChar255);
+    field::primary_key(op, "CategoryID", id);
+    field::attribute(op, "CategoryName", name, VarChar255);
+    field::attribute(op, "Description", description, VarChar255);
+    field::attribute(op, "Picture", picture);
   }
 };
 

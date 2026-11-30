@@ -263,6 +263,32 @@ TEST_CASE("Create sql query data for entity with eager has many belongs to", "[q
   }
 }
 
+TEST_CASE("Create sql query data for Northwind categories", "[query][entity][builder]") {
+  schema scm;
+  REQUIRE(scm.attach<category>("categories").is_ok());
+
+  select_query_builder eqb(scm);
+  const auto q = eqb.build<category>();
+  REQUIRE(q.is_ok());
+
+  const auto dialect = dialect_builder::make_default();
+  const std::string expected_sql = R"(SELECT "t01"."CategoryID", "t01"."CategoryName", "t01"."Description", "t01"."Picture" FROM "categories" "t01" ORDER BY "t01"."CategoryID" ASC)";
+  REQUIRE(expected_sql == q->str(dialect));
+
+  const auto& data = eqb.query_data();
+  const auto categories = table("categories").as("t01");
+  const std::vector<column> expected_columns {
+    column::make_plain(&categories, "CategoryID", "c01", matador::utils::basic_type::Int32),
+    column::make_plain(&categories, "CategoryName", "c02", matador::utils::basic_type::Varchar),
+    column::make_plain(&categories, "Description", "c03", matador::utils::basic_type::Varchar),
+    column::make_plain(&categories, "Picture", "c04", matador::utils::basic_type::Blob)
+  };
+  REQUIRE(data.columns.size() == expected_columns.size());
+  for (size_t i = 0; i != expected_columns.size(); ++i) {
+    REQUIRE(expected_columns[i].equals(data.columns[i]));
+  }
+}
+
 TEST_CASE("Create sql query data for entity with eager many to many", "[query][entity][builder]") {
   using namespace matador::test;
 
