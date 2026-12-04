@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "matador/query/internal/object_ptr_access.hpp"
 #include "matador/query/mapping/access.hpp"
+#include "matador/query/relations/collection.hpp"
 #include "matador/query/relations/object_cache.hpp"
 #include "matador/query/relations/object_ptr.hpp"
 #include "matador/query/relations/object_resolver.hpp"
@@ -33,6 +35,16 @@ std::shared_ptr<target> make_target(uint64_t id) {
   result->id = id;
   return result;
 }
+
+static_assert(std::is_same_v<decltype(std::declval<object_ptr<target>>().operator->()), const target *>);
+static_assert(std::is_same_v<decltype(*std::declval<object_ptr<target>>()), const target &>);
+static_assert(std::is_same_v<decltype(std::declval<object_ptr<target>>().get()), const target *>);
+static_assert(std::is_same_v<decltype(std::declval<object_ptr<target>>().object()), std::shared_ptr<const target>>);
+static_assert(std::is_same_v<decltype(std::declval<mutable_ptr<target>>().operator->()), target *>);
+static_assert(std::is_same_v<decltype(*std::declval<mutable_ptr<target>>()), target &>);
+static_assert(!std::is_copy_constructible_v<mutable_ptr<target>>);
+static_assert(std::is_same_v<decltype(std::declval<const collection<int>&>().proxy()), std::shared_ptr<const abstract_collection_proxy<int>>>);
+
 }
 
 TEST_CASE("Owner lookup keeps target identity separate from owner identity", "[object-proxy]") {
@@ -41,9 +53,9 @@ TEST_CASE("Owner lookup keeps target identity separate from owner identity", "[o
   auto resolver = std::make_shared<recording_resolver>();
   resolver->result = make_target(target_id);
   auto proxy = std::make_shared<object_proxy<target>>(resolver, identifier(owner_id), owner_id_lookup);
-  object_ptr<target> pointer(proxy);
+  object_ptr<target> pointer = object_ptr_access::from_proxy(proxy);
   auto copy = pointer;
-  object_ptr<target> owner_id_target(make_target(owner_id));
+  object_ptr owner_id_target(make_target(owner_id));
 
   REQUIRE_FALSE(pointer.has_primary_key());
   REQUIRE(pointer.primary_key().is_null());

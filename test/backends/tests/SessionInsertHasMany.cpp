@@ -43,11 +43,12 @@ template<typename AuthorType, typename BookType>
 static query::object_ptr<AuthorType> create_author() {
   auto s_king = make_object<AuthorType>("Steven King");
 
-  s_king->books.push_back(make_object<BookType>("Carrie", nullobj, 1974));
-  s_king->books.push_back(make_object<BookType>("The Shining", nullobj, 1977));
-  s_king->books.push_back(make_object<BookType>("It", nullobj, 1986));
-  s_king->books.push_back(make_object<BookType>("Misery", nullobj, 1987));
-  s_king->books.push_back(make_object<BookType>("The Dark Tower: The Gunslinger", nullobj, 1982));
+  auto editable_king = s_king.modify();
+  editable_king->books.push_back(make_object<BookType>("Carrie", nullobj, 1974));
+  editable_king->books.push_back(make_object<BookType>("The Shining", nullobj, 1977));
+  editable_king->books.push_back(make_object<BookType>("It", nullobj, 1986));
+  editable_king->books.push_back(make_object<BookType>("Misery", nullobj, 1987));
+  editable_king->books.push_back(make_object<BookType>("The Dark Tower: The Gunslinger", nullobj, 1982));
 
   return s_king;
 }
@@ -70,11 +71,12 @@ TEST_CASE_METHOD(SessionFixture, "Test insert object with has many relation", "[
 
   auto s_king = make_object<author>(1, "Steven", "King", "21.9.1947", 1956, false);
 
-  s_king->books.push_back(make_object<book>(2, "Carrie", nullobj, 1974));
-  s_king->books.push_back(make_object<book>(3, "The Shining", nullobj, 1977));
-  s_king->books.push_back(make_object<book>(4, "It", nullobj, 1986));
-  s_king->books.push_back(make_object<book>(5, "Misery", nullobj, 1987));
-  s_king->books.push_back(make_object<book>(6, "The Dark Tower: The Gunslinger", nullobj, 1982));
+  auto editable_king = s_king.modify();
+  editable_king->books.push_back(make_object<book>(2, "Carrie", nullobj, 1974));
+  editable_king->books.push_back(make_object<book>(3, "The Shining", nullobj, 1977));
+  editable_king->books.push_back(make_object<book>(4, "It", nullobj, 1986));
+  editable_king->books.push_back(make_object<book>(5, "Misery", nullobj, 1987));
+  editable_king->books.push_back(make_object<book>(6, "The Dark Tower: The Gunslinger", nullobj, 1982));
 
   validate_author_state(s_king, object_state::Transient);
   auto res = ses.insert(s_king);

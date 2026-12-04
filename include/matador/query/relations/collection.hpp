@@ -33,11 +33,11 @@ public:
   }
 
   const_iterator begin() const {
-    return proxy_->begin();
+    return proxy_->cbegin();
   }
 
   const_iterator end() const {
-    return proxy_->end();
+    return proxy_->cend();
   }
 
   [[nodiscard]] size_t size() const {
@@ -52,7 +52,11 @@ public:
     proxy_ = std::move(proxy);
   }
 
-  [[nodiscard]] std::shared_ptr<abstract_collection_proxy<Type>> proxy() const {
+  [[nodiscard]] std::shared_ptr<abstract_collection_proxy<Type>> proxy() {
+    return proxy_;
+  }
+
+  [[nodiscard]] std::shared_ptr<const abstract_collection_proxy<Type>> proxy() const {
     return proxy_;
   }
 

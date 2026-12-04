@@ -53,8 +53,8 @@ TEST_CASE_METHOD(SessionFixture, "Session update test", "[session][update]") {
   REQUIRE(read_airplane->brand == plane->brand);
   REQUIRE(read_airplane->model == plane->model);
 
-  read_airplane->brand = "Airbus";
-  read_airplane->model = "A380";
+  read_airplane.modify()->brand = "Airbus";
+  read_airplane.modify()->model = "A380";
 
   auto update_result = ses.update(read_airplane);
   REQUIRE(update_result.is_ok());

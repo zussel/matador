@@ -4,6 +4,7 @@
 #include "matador/query/relations/collection_resolver.hpp"
 #include "matador/query/relations/object_resolver.hpp"
 #include "matador/query/internal/identifier_statement_binder.hpp"
+#include "matador/query/internal/object_ptr_access.hpp"
 #include "matador/query/runtime/statement.hpp"
 #include "matador/utils/error_exception.hpp"
 
@@ -74,7 +75,7 @@ struct item_appender_trait<ItemType, std::enable_if_t<is_object_ptr<ItemType>::v
     identifier_creator creator;
     f.process(creator);
     const auto op = std::make_shared<object_proxy<typename ItemType::value_type>>(resolver, creator.visitor.id_);
-    items.emplace_back(op);
+    items.emplace_back(object_ptr_access::from_proxy(op));
   }
 };
 

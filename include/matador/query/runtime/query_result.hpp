@@ -3,6 +3,7 @@
 
 #include "matador/query/relations/object_ptr.hpp"
 #include "matador/query/runtime/error_code.hpp"
+#include "matador/query/internal/object_ptr_access.hpp"
 #include "matador/query/internal/query_result_impl.hpp"
 #include "matador/query/model/column.hpp"
 #include "matador/query/model/field.hpp"
@@ -244,12 +245,7 @@ bool query_result_traits<Type>::read_next(query_result<Type>& result, stored_typ
     return false;
   }
 
-  value = object_ptr<Type>(
-    std::make_shared<object_proxy<Type>>(
-      result.storage_.resolver,
-      std::move(obj)
-    )
-  );
+  value = object_ptr_access::from_proxy(std::make_shared<object_proxy<Type>>(result.storage_.resolver, std::move(obj)));
 
   return true;
 }

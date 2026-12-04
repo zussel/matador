@@ -6,6 +6,7 @@
 
 #include "matador/query/internal/delete_query_builder.hpp"
 #include "matador/query/internal/insert_query_builder.hpp"
+#include "matador/query/internal/object_ptr_access.hpp"
 #include "matador/query/internal/query_contexts.hpp"
 #include "matador/query/internal/select_query_builder.hpp"
 
@@ -330,7 +331,8 @@ result<object_ptr<Type>, error> session::find(const PrimaryKeyType &pk) {
   }
 
   if (object_cache_.is_loaded<Type>(identifier{pk})) {
-    return ok(object_ptr(object_cache_.acquire_proxy<Type>(identifier{pk}, resolver)));
+    object_ptr<Type> ptr = object_ptr_access::from_proxy(object_cache_.acquire_proxy<Type>(identifier{pk}, resolver));
+    return ok(std::move(ptr));
   }
 
   select_query_builder eqb(schema_);

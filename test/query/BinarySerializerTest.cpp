@@ -90,8 +90,8 @@ TEST_CASE("Binary serializer stores related objects once by type and primary key
   matador::query::binary_serializer serializer;
   auto recipe = matador::query::make_object<matador::test::recipe>(7, "soup");
   auto ingredient = matador::query::make_object<matador::test::ingredient>(7, "salt");
-  recipe->ingredients.push_back(ingredient);
-  ingredient->recipes.push_back(recipe);
+  recipe.modify()->ingredients.push_back(ingredient);
+  ingredient.modify()->recipes.push_back(recipe);
 
   const auto &objects = serializer.serialize(*recipe);
 
@@ -137,8 +137,8 @@ TEST_CASE("Binary deserializer preserves typed identity through cyclic relations
   matador::query::binary_serializer serializer;
   auto recipe = matador::query::make_object<matador::test::recipe>(7, "soup");
   auto ingredient = matador::query::make_object<matador::test::ingredient>(7, "salt");
-  recipe->ingredients.push_back(ingredient);
-  ingredient->recipes.push_back(recipe);
+  recipe.modify()->ingredients.push_back(ingredient);
+  ingredient.modify()->recipes.push_back(recipe);
   serializer.serialize(*recipe);
 
   matador::query::binary_deserializer deserializer(serializer);
@@ -159,8 +159,9 @@ TEST_CASE("Binary deserializer resolves string primary keys in relations", "[que
   string_owner owner;
   owner.id = 1;
   owner.target = matador::query::make_object<string_target>();
-  owner.target->id = "target-key";
-  owner.target->name = "named target";
+  auto target = owner.target.modify();
+  target->id = "target-key";
+  target->name = "named target";
   serializer.serialize(owner);
 
   matador::query::binary_deserializer deserializer(serializer);

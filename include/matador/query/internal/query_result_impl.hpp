@@ -13,6 +13,7 @@
 #include "matador/query/interface/query_result_reader.hpp"
 #include "matador/query/internal/collection_utils.hpp"
 #include "matador/query/internal/object_utils.hpp"
+#include "matador/query/internal/object_ptr_access.hpp"
 #include "matador/query/internal/identifier_discover_service.hpp"
 #include "matador/query/internal/identifier_reader.hpp"
 #include "matador/query/internal/primary_key_reader.hpp"
@@ -170,11 +171,11 @@ void query_result_impl::on_belongs_to(const char*, PointerType& x, const foreign
     typename PointerType::value_type obj;
     auto pk = id_reader_.read(obj, column_index_++);
     x = pk.is_valid()
-      ? PointerType(std::make_shared<object_proxy<typename PointerType::value_type>>(resolver, pk))
+      ? object_ptr_access::from_proxy(std::make_shared<object_proxy<typename PointerType::value_type>>(resolver, pk))
       : nullobj;
   } else {
     auto obj = read_eager_object<typename PointerType::value_type>();
-    PointerType ptr(std::make_shared<object_proxy<typename PointerType::value_type>>(resolver, obj));
+    PointerType ptr = object_ptr_access::from_proxy(std::make_shared<object_proxy<typename PointerType::value_type>>(resolver, obj));
     x = ptr.primary_key().is_valid() ? std::move(ptr) : nullobj;
   }
 }
@@ -185,10 +186,10 @@ void query_result_impl::on_has_one(const char*, object_ptr<PointerType>& x, cons
   const auto owner_id = owner_context_stack_.empty() ? current_pk_ : owner_context_stack_.top().id;
   const auto resolver = resolver_->joined_object_resolver<PointerType>(owner_type, join_column);
   if (attr.fetch() == fetch_type::Lazy) {
-    x.reset(std::make_shared<object_proxy<PointerType>>(resolver, owner_id, owner_id_lookup));
+    object_ptr_access::reset_proxy(x, std::make_shared<object_proxy<PointerType>>(resolver, owner_id, owner_id_lookup));
   } else {
     auto obj = read_eager_object<PointerType>();
-    object_ptr<PointerType> ptr(std::make_shared<object_proxy<PointerType>>(resolver, obj, owner_id, owner_id_lookup));
+    object_ptr<PointerType> ptr = object_ptr_access::from_proxy(std::make_shared<object_proxy<PointerType>>(resolver, obj, owner_id, owner_id_lookup));
     x = ptr.primary_key().is_valid() ? std::move(ptr) : nullobj;
   }
 }
@@ -208,7 +209,7 @@ void query_result_impl::on_has_many(const char *, CollectionType &cont, const ch
     }
 
     auto obj = read_eager_object<value_type>();
-    auto ptr = typename CollectionType::value_type(std::make_shared<object_proxy<value_type>>(object_resolver, obj));
+    auto ptr = object_ptr_access::from_proxy(std::make_shared<object_proxy<value_type>>(object_resolver, obj));
     if (ptr.primary_key().is_valid() && eager_collection_ids_[key].insert(ptr.primary_key()).second) {
       cont.push_back(ptr);
     }
@@ -257,7 +258,7 @@ void query_result_impl::on_has_many_to_many(const char *id, CollectionType &cont
     }
 
     auto obj = read_eager_object<value_type>();
-    auto ptr = typename CollectionType::value_type(std::make_shared<object_proxy<value_type>>(object_resolver, obj));
+    auto ptr = object_ptr_access::from_proxy(std::make_shared<object_proxy<value_type>>(object_resolver, obj));
     if (ptr.primary_key().is_valid() && eager_collection_ids_[key].insert(ptr.primary_key()).second) {
       cont.push_back(ptr);
     }
@@ -281,7 +282,7 @@ void query_result_impl::on_has_many_to_many(const char *id, CollectionType &cont
     }
 
     auto obj = read_eager_object<value_type>();
-    auto ptr = typename CollectionType::value_type(std::make_shared<object_proxy<value_type>>(object_resolver, obj));
+    auto ptr = object_ptr_access::from_proxy(std::make_shared<object_proxy<value_type>>(object_resolver, obj));
     if (ptr.primary_key().is_valid() && eager_collection_ids_[key].insert(ptr.primary_key()).second) {
       cont.push_back(ptr);
     }

@@ -170,7 +170,7 @@ TEST_CASE_METHOD(SessionFixture, "Insert merges prefilled collections with datab
   session ses({bus, matador::test::connection::dns, 4}, schema);
   auto owner = make_object<author_identity>("Steven King");
   auto child = make_object<book_identity>("Carrie", owner, 1974);
-  owner->books.push_back(child);
+  owner.modify()->books.push_back(child);
   auto proxy = owner->books.proxy();
   auto tx = ses.begin();
   REQUIRE(ses.insert(child).is_ok());

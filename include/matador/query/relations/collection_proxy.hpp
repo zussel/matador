@@ -26,6 +26,9 @@ enum class collection_proxy_state {
 // relation<OwnerType, ForeignType>
 
 template<typename Type>
+class collection_proxy_const_iterator;
+
+template<typename Type>
 class collection_proxy_iterator {
 public:
   using value_type = Type;
@@ -57,6 +60,7 @@ public:
   }
 
 private:
+  friend class collection_proxy_const_iterator<Type>;
   typename std::vector<value_type>::iterator it_;
 };
 

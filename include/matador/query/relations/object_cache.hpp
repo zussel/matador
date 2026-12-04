@@ -5,6 +5,7 @@
 #include "matador/query/relations/object_proxy.hpp"
 #include "matador/query/relations/object_resolver.hpp"
 #include "matador/query/internal/object_utils.hpp"
+#include "matador/query/internal/object_ptr_access.hpp"
 
 #include "matador/utils/message_bus.hpp"
 
@@ -152,7 +153,7 @@ public:
       return false;
     }
 
-    auto obj = proxy->object();
+    auto obj = object_ptr_access::object(proxy);
     auto weak_resolver = to_weak<Type>(std::forward<ResolverPointerType>(resolver_ptr));
     const auto k = make_key<Type>(id);
 
@@ -164,6 +165,12 @@ public:
 
       if (auto existing_proxy = entry->proxy.lock()) {
         if (existing_proxy != proxy) {
+          return false;
+        }
+      }
+
+      if (auto existing_entity = entry->entity.lock()) {
+        if (existing_entity != obj) {
           return false;
         }
       }

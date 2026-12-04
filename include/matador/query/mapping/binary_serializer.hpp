@@ -257,7 +257,7 @@ private:
     }
 
     template<class Type>
-    void write_reference(object_ptr<Type> &relation) {
+    void write_reference(const object_ptr<Type> &relation) {
       const bool present = !relation.empty();
       buffer_.write(present);
       if (!present) {
@@ -267,7 +267,7 @@ private:
       if constexpr (!detail::is_complete_type<Type>::value) {
         throw std::runtime_error("binary_serializer: relation target type is incomplete");
       } else {
-        Type *object = relation.get();
+        const Type *object = relation.get();
         if (!object) {
           throw std::runtime_error("binary_serializer: unable to resolve relation");
         }
@@ -278,10 +278,10 @@ private:
     }
 
     template<class CollectionType>
-    void write_collection(CollectionType &relations) {
+    void write_collection(const CollectionType &relations) {
       const auto count = static_cast<std::uint64_t>(relations.size());
       buffer_.write(count);
-      for (auto &relation : relations) {
+      for (const auto &relation : relations) {
         write_related_value(relation);
       }
     }

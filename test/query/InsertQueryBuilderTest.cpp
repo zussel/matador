@@ -151,8 +151,8 @@ TEST_CASE("Insert query builder inserts has_many children after parent and links
   const auto alice = make_object<employee>(2U, "Alice", "Smith", object_ptr<department>{});
   const auto bob = make_object<employee>(3U, "Bob", "Miller", object_ptr<department>{});
 
-  dep->employees.push_back(alice);
-  dep->employees.push_back(bob);
+  dep.modify()->employees.push_back(alice);
+  dep.modify()->employees.push_back(bob);
 
   const auto result = builder.build(dep);
 
@@ -189,8 +189,8 @@ TEST_CASE("Insert query builder inserts many-to-many foreign objects before rela
   const auto pancakes = make_object<recipe>(2U, "pancakes");
   const auto bread = make_object<recipe>(3U, "bread");
 
-  flour->recipes.push_back(pancakes);
-  flour->recipes.push_back(bread);
+  flour.modify()->recipes.push_back(pancakes);
+  flour.modify()->recipes.push_back(bread);
 
   const auto result = builder.build(flour);
 
@@ -230,8 +230,8 @@ TEST_CASE("Insert query builder inserts many-to-many foreign objects before rela
   const auto pancakes = make_object<recipe>(2U, "pancakes");
   const auto bread = make_object<recipe>(3U, "bread");
 
-  flour->recipes.push_back(pancakes);
-  flour->recipes.push_back(bread);
+  flour.modify()->recipes.push_back(pancakes);
+  flour.modify()->recipes.push_back(bread);
 
   const auto result = builder.build(flour);
 
@@ -268,10 +268,10 @@ TEST_CASE("Insert query builder can be reused without leaking visited relation s
   insert_query_builder<ingredient> builder(scm, contexts);
 
   const auto flour = make_object<ingredient>(1U, "flour");
-  flour->recipes.push_back(make_object<recipe>(2U, "pancakes"));
+  flour.modify()->recipes.push_back(make_object<recipe>(2U, "pancakes"));
 
   const auto sugar = make_object<ingredient>(3U, "sugar");
-  sugar->recipes.push_back(make_object<recipe>(4U, "cake"));
+  sugar.modify()->recipes.push_back(make_object<recipe>(4U, "cake"));
 
   const auto first = builder.build(flour);
   const auto second = builder.build(sugar);

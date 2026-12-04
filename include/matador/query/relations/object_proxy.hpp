@@ -2,6 +2,7 @@
 #define OBJECT_PROXY_HPP
 
 #include "matador/query/relations/primary_key_resolver.hpp"
+#include "matador/query/relations/object_modification_tracker.hpp"
 
 #include "matador/query/relations/object_resolver.hpp"
 
@@ -13,6 +14,10 @@
 #include <utility>
 
 namespace matador::query {
+template<class Type>
+class object_ptr;
+struct object_ptr_access;
+
 enum class object_state : uint8_t {
   Transient,
   Persistent,
@@ -109,7 +114,7 @@ public:
     ++generation_;
   }
 
-  [[nodiscard]] std::shared_ptr<Type> object() const {
+  [[nodiscard]] std::shared_ptr<const Type> object() const {
     return resolve_object();
   }
 
@@ -121,9 +126,9 @@ public:
     ++generation_;
   }
 
-  [[nodiscard]] void *raw_pointer() const { return static_cast<void *>(pointer()); }
+  [[nodiscard]] const void *raw_pointer() const { return static_cast<const void *>(pointer()); }
 
-  Type *operator->() {
+  const Type *operator->() {
     auto *ptr = pointer();
     if (!ptr) {
       throw std::runtime_error("Cannot dereference empty object proxy");
@@ -139,7 +144,7 @@ public:
     return ptr;
   }
 
-  Type &operator*() {
+  const Type &operator*() {
     auto *ptr = pointer();
     if (!ptr) {
       throw std::runtime_error("Cannot dereference empty object proxy");
@@ -157,6 +162,11 @@ public:
 
   Type *pointer() const {
     return resolve_object().get();
+  }
+
+  [[nodiscard]] uint64_t generation() const noexcept {
+    std::lock_guard lock(mutex_);
+    return generation_;
   }
 
   [[nodiscard]] bool empty() const {
@@ -195,8 +205,28 @@ public:
   void change_state(const object_state state) {
     std::lock_guard lock(mutex_);
     state_ = state;
+    ++generation_;
   }
 private:
+  friend class object_ptr<Type>;
+  friend struct object_ptr_access;
+
+  [[nodiscard]] std::shared_ptr<Type> mutable_object() const {
+    return resolve_object();
+  }
+
+  [[nodiscard]] std::shared_ptr<object_modification_tracker> modification_tracker() const {
+    std::lock_guard lock(mutex_);
+    if (!tracker_assigned_) {
+      return {};
+    }
+    auto tracker = tracker_.lock();
+    if (!tracker) {
+      throw std::logic_error("The object proxy's session tracker has expired");
+    }
+    return tracker;
+  }
+
   std::shared_ptr<Type> resolve_object() const {
     for (;;) {
       std::shared_ptr<object_resolver<Type>> resolver;
@@ -242,6 +272,8 @@ private:
   object_lookup_kind lookup_kind_{object_lookup_kind::primary_key};
   object_state state_{object_state::Transient};
   uint64_t generation_{};
+  std::weak_ptr<object_modification_tracker> tracker_{};
+  bool tracker_assigned_{};
   mutable std::mutex mutex_{};
 };
 }

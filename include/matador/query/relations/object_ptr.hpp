@@ -2,11 +2,14 @@
 #define OBJECT_PTR_HPP
 
 #include "matador/query/model/identifier.hpp"
+#include "matador/query/relations/mutable_ptr.hpp"
 #include "matador/query/relations/object_proxy.hpp"
 
 #include <memory>
 
 namespace matador::query {
+struct object_ptr_access;
+
 struct null_object_ptr_t {
   constexpr null_object_ptr_t() = default;
 };
@@ -23,9 +26,6 @@ public:
 
   explicit object_ptr(std::shared_ptr<Type> obj)
   : proxy_(std::make_shared<object_proxy<Type>>(std::move(obj))) {}
-
-  explicit object_ptr(std::shared_ptr<object_proxy<Type>> obj)
-  : proxy_(std::move(obj)) {}
 
   object_ptr(const object_ptr &other) = default;
   object_ptr(object_ptr &&other) noexcept = default;
@@ -62,12 +62,8 @@ public:
 
   using value_type = Type;
 
-  Type *operator->() const {
+  const Type *operator->() const {
     return checked_get();
-  }
-
-  Type &operator*() {
-    return *checked_get();
   }
 
   const Type &operator*() const {
@@ -78,20 +74,47 @@ public:
     return proxy_ == nullptr || proxy_->empty();
   }
 
-  Type *get() const {
+  const Type *get() const {
     return proxy_ ? proxy_->pointer() : nullptr;
   }
 
-  [[nodiscard]] std::shared_ptr<Type> object() const {
-    return proxy_ ? proxy_->object() : nullptr;
+  [[nodiscard]] std::shared_ptr<const Type> object() const {
+    auto entity = proxy_ ? proxy_->object() : nullptr;
+    if (!entity) {
+      return {};
+    }
+    auto owner = std::make_shared<std::pair<std::shared_ptr<object_proxy<Type>>, std::shared_ptr<const Type>>>(proxy_, entity);
+
+    return std::shared_ptr<const Type>(owner, entity.get());
+  }
+
+  [[nodiscard]] mutable_ptr<Type> modify() const {
+    if (!proxy_) {
+      throw std::runtime_error("Cannot modify empty object_ptr");
+    }
+    if (proxy_->is_removed()) {
+      throw std::runtime_error("Cannot modify removed object_ptr");
+    }
+
+    auto object = proxy_->mutable_object();
+    if (!object) {
+      throw std::runtime_error("Cannot modify unresolved object_ptr");
+    }
+
+    const auto tracker = proxy_->modification_tracker();
+    // if (tracker) {
+    //   tracker->before_modify(typeid(Type), std::static_pointer_cast<void>(object),
+    //                          std::static_pointer_cast<void>(proxy_), [object, proxy = proxy_] {
+    //                            return capture_transaction_snapshot(object, proxy);
+    //                          });
+    // }
+
+    return mutable_ptr<Type>(proxy_, std::move(object), tracker, proxy_->generation(),
+                             tracker ? tracker->generation() : 0, static_cast<bool>(tracker));
   }
 
   void reset() {
     proxy_.reset();
-  }
-
-  void reset(std::shared_ptr<object_proxy<Type>> proxy) {
-    proxy_ = std::move(proxy);
   }
 
   [[nodiscard]] std::shared_ptr<object_proxy<Type>> proxy() const {
@@ -146,7 +169,16 @@ public:
   }
 
 private:
-  Type *checked_get() const {
+  friend struct object_ptr_access;
+
+  explicit object_ptr(std::shared_ptr<object_proxy<Type>> obj)
+  : proxy_(std::move(obj)) {}
+
+  void reset(std::shared_ptr<object_proxy<Type>> proxy) {
+    proxy_ = std::move(proxy);
+  }
+
+  const Type *checked_get() const {
     auto *ptr = get();
     if (!ptr) {
       throw std::runtime_error("Cannot dereference empty object_ptr");
