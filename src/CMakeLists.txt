@@ -118,6 +118,7 @@ add_library(matador
   query/runtime/query_result.cpp
   query/runtime/schema_manager.cpp
   query/runtime/session.cpp
+  query/runtime/connection_statement_cache.cpp
   query/runtime/statement.cpp
   query/runtime/statement_cache.cpp
   query/runtime/transaction.cpp

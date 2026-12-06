@@ -47,7 +47,7 @@ private:
 
 class connection_pool {
 public:
-  connection_pool(const std::string &dns, size_t count);
+  connection_pool(const std::string &dns, size_t count, size_t cache_capacity);
   connection_pool(const std::string &dns, size_t count, std::function<connection(const connection_info &)> &&connection_creator);
 
   connection_ptr acquire();

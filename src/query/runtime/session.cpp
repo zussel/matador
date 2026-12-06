@@ -11,7 +11,10 @@
 
 namespace matador::query {
 session::session(session_context&& ctx, const basic_schema &scm)
-: pool_(ctx.dns, ctx.connection_count, [ctx](const connection_info& info) { return connection(info, ctx.resolver); })
+: pool_(ctx.dns, ctx.connection_count, [ctx](const connection_info& info) {
+    connection conn(info, ctx.resolver, ctx.cache_size);
+    return conn;
+  })
 , cache_(ctx.bus, pool_, ctx.cache_size)
 , dialect_(backend_provider::instance().connection_dialect(pool_.info().type))
 , object_cache_(ctx.bus)

@@ -11,7 +11,7 @@ namespace matador::test {
 SessionFixture::SessionFixture() {
   query::backend_provider::instance().register_backend("noop", std::make_unique<orm::test_backend_service>());
 
-  db = std::make_unique<query::connection>("noop://noop.db");
+  db = std::make_unique<query::connection>("noop://noop.db", 50);
 
   REQUIRE(db->open());
 }
@@ -21,6 +21,6 @@ SessionFixture::~SessionFixture() {
 }
 
 query::session_context SessionFixture::make_session_context(const size_t connection_count) {
-  return query::session_context(bus, "noop://noop.db", connection_count);
+  return {bus, "noop://noop.db", connection_count};
 }
 } // namespace matador::test

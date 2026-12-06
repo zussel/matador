@@ -10,7 +10,7 @@
 
 namespace matador::test {
 QueryFixture::QueryFixture()
-: db(connection::dns)
+: db(connection::dns, 50)
 , repo(db.dialect().default_schema_name())
 , manager(repo) {
   REQUIRE(db.open());

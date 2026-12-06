@@ -7,7 +7,7 @@
 namespace matador::test {
 
 SessionFixture::SessionFixture()
-: db(connection::dns)
+: db(connection::dns, 50)
 , manager(schema) {
   REQUIRE(db.open());
 }

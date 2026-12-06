@@ -54,11 +54,14 @@ bool connection_ptr::valid() const {
 }
 
 void connection_ptr::release() const {
+  if (pool_ == nullptr) {
+    return;
+  }
   pool_->release(connection_);
 }
 
-connection_pool::connection_pool(const std::string& dns, const size_t count)
-: connection_pool(dns, count, [](const connection_info &info) { return connection{info}; })
+connection_pool::connection_pool(const std::string& dns, const size_t count, const size_t cache_capacity)
+: connection_pool(dns, count, [cache_capacity](const connection_info &info) { return connection{info, cache_capacity}; })
 {}
 
 connection_pool::connection_pool(const std::string &dns, size_t count, std::function<connection(const connection_info &)> &&connection_creator)

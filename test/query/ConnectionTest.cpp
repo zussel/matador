@@ -314,7 +314,7 @@ TEST_CASE("connection creates and destroys backend connection", "[connection]") 
   reset_state();
 
   {
-    const connection conn(make_connection_info());
+    const connection conn(make_connection_info(), 50);
 
     REQUIRE(conn.type() == test_backend_type);
     REQUIRE(conn.info().type == test_backend_type);
@@ -329,7 +329,7 @@ TEST_CASE("connection can be constructed from dns string", "[connection]") {
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(std::string{test_backend_type} + "://test");
+  const connection conn(std::string{test_backend_type} + "://test", 50);
 
   REQUIRE(conn.type() == test_backend_type);
   REQUIRE(state().create_count == 1);
@@ -340,7 +340,7 @@ TEST_CASE("connection open is idempotent and logs only when opening", "[connecti
   reset_state();
 
   auto logger = std::make_shared<recording_logger>();
-  const connection conn(make_connection_info(), logger);
+  const connection conn(make_connection_info(), 50, logger);
 
   auto first_open = conn.open();
   REQUIRE(first_open.is_ok());
@@ -359,7 +359,7 @@ TEST_CASE("connection close closes only an open connection", "[connection]") {
   reset_state();
 
   auto logger = std::make_shared<recording_logger>();
-  const connection conn(make_connection_info(), logger);
+  const connection conn(make_connection_info(), 50, logger);
 
   auto close_when_closed = conn.close();
   REQUIRE(close_when_closed.is_ok());
@@ -380,7 +380,7 @@ TEST_CASE("connection destructor closes an open connection before destroying it"
   reset_state();
 
   {
-    const connection conn(make_connection_info());
+    const connection conn(make_connection_info(), 50);
     REQUIRE(conn.open().is_ok());
     REQUIRE(state().open);
   }
@@ -397,7 +397,7 @@ TEST_CASE("connection destructor logs close errors but still destroys backend co
   auto logger = std::make_shared<recording_logger>();
 
   {
-    const connection conn(make_connection_info(), logger);
+    const connection conn(make_connection_info(), 50, logger);
     REQUIRE(conn.open().is_ok());
 
     state().fail_close = true;
@@ -413,7 +413,7 @@ TEST_CASE("connection open propagates is_open and open errors", "[connection]") 
   SECTION("is_open failure") {
     reset_state();
 
-    const connection conn(make_connection_info());
+    const connection conn(make_connection_info(), 50);
     state().fail_is_open = true;
 
     const auto result = conn.open();
@@ -425,7 +425,7 @@ TEST_CASE("connection open propagates is_open and open errors", "[connection]") 
   SECTION("open failure") {
     reset_state();
 
-    const connection conn(make_connection_info());
+    const connection conn(make_connection_info(), 50);
     state().fail_open = true;
 
     const auto result = conn.open();
@@ -440,7 +440,7 @@ TEST_CASE("connection close propagates is_open errors", "[connection]") {
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(make_connection_info());
+  const connection conn(make_connection_info(), 50);
   state().fail_is_open = true;
 
   const auto result = conn.close();
@@ -454,7 +454,7 @@ TEST_CASE("connection execute delegates to backend and logs sql", "[connection]"
   reset_state();
 
   auto logger = std::make_shared<recording_logger>();
-  const connection conn(make_connection_info(), logger);
+  const connection conn(make_connection_info(), 50, logger);
 
   const auto result = conn.execute(make_context("DELETE FROM person"));
 
@@ -470,7 +470,7 @@ TEST_CASE("connection execute propagates backend errors", "[connection]") {
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(make_connection_info());
+  const connection conn(make_connection_info(), 50);
   state().fail_execute = true;
 
   const auto result = conn.execute(make_context("BROKEN SQL"));
@@ -484,7 +484,7 @@ TEST_CASE("connection fetch delegates to backend and logs sql", "[connection]") 
   reset_state();
 
   auto logger = std::make_shared<recording_logger>();
-  const connection conn(make_connection_info(), logger);
+  const connection conn(make_connection_info(), 50, logger);
 
   const auto result = conn.fetch(make_context("SELECT * FROM person"));
 
@@ -500,7 +500,7 @@ TEST_CASE("connection prepare delegates to backend and logs sql", "[connection]"
   reset_state();
 
   auto logger = std::make_shared<recording_logger>();
-  const connection conn(make_connection_info(), logger);
+  const connection conn(make_connection_info(), 50, logger);
 
   auto result = conn.prepare(make_context("INSERT INTO person(name) VALUES (?)"));
 
@@ -522,7 +522,7 @@ TEST_CASE("connection prepare propagates backend errors", "[connection]") {
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(make_connection_info());
+  const connection conn(make_connection_info(), 50);
   state().fail_prepare = true;
 
   const auto result = conn.prepare(make_context("BROKEN PREPARE"));
@@ -535,7 +535,7 @@ TEST_CASE("lazy object resolver propagates statement fetch errors", "[connection
   ensure_backend_registered();
   reset_state();
 
-  connection conn(make_connection_info());
+  connection conn(make_connection_info(), 50);
   auto prepared = conn.prepare(make_context("SELECT * FROM person WHERE id = ?"));
   REQUIRE(prepared.is_ok());
 
@@ -556,7 +556,7 @@ TEST_CASE("connection transaction helpers execute dialect transaction statements
   reset_state();
 
   auto logger = std::make_shared<recording_logger>();
-  const connection conn(make_connection_info(), logger);
+  const connection conn(make_connection_info(), 50, logger);
 
   REQUIRE(conn.begin().is_ok());
   REQUIRE(conn.commit().is_ok());
@@ -574,7 +574,7 @@ TEST_CASE("connection transaction helpers propagate execute errors", "[connectio
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(make_connection_info());
+  const connection conn(make_connection_info(), 50);
   state().fail_execute = true;
 
   REQUIRE(conn.begin().is_error());
@@ -587,7 +587,7 @@ TEST_CASE("connection metadata helpers delegate to backend", "[connection]") {
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(make_connection_info());
+  const connection conn(make_connection_info(), 50);
 
   REQUIRE(conn.describe("person").is_ok());
   REQUIRE(state().describe_count == 1);
@@ -617,7 +617,7 @@ TEST_CASE("connection returns injected resolver service", "[connection]") {
   reset_state();
 
   auto resolver = std::make_shared<resolver_service>();
-  const connection conn(make_connection_info(), resolver);
+  const connection conn(make_connection_info(), resolver, 50);
 
   REQUIRE(conn.resolver() == resolver);
 }
@@ -626,7 +626,7 @@ TEST_CASE("connection replaces null resolver service with default resolver", "[c
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(make_connection_info(), std::shared_ptr<resolver_service>{});
+  const connection conn(make_connection_info(), std::shared_ptr<resolver_service>{}, 50);
 
   REQUIRE(conn.resolver() != nullptr);
 }
@@ -635,7 +635,7 @@ TEST_CASE("connection tolerates explicitly passed null logger", "[connection]") 
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(make_connection_info(), connection::logger_ptr{});
+  const connection conn(make_connection_info(), 50, connection::logger_ptr{});
 
   REQUIRE(conn.open().is_ok());
   REQUIRE(conn.execute(make_context("UPDATE person SET name = 'Jane'")).is_ok());
@@ -648,7 +648,7 @@ TEST_CASE("connection move construction transfers ownership", "[connection]") {
   reset_state();
 
   {
-    connection source(make_connection_info());
+    connection source(make_connection_info(), 50);
     REQUIRE(state().create_count == 1);
 
     connection target(std::move(source));
@@ -664,8 +664,8 @@ TEST_CASE("connection move assignment destroys previous backend and transfers ow
   reset_state();
 
   {
-    connection first(make_connection_info());
-    connection second(make_connection_info());
+    connection first(make_connection_info(), 50);
+    connection second(make_connection_info(), 50);
 
     REQUIRE(state().create_count == 2);
     REQUIRE(state().destroy_count == 0);
@@ -683,7 +683,7 @@ TEST_CASE("connection str returns sql from query context", "[connection]") {
   ensure_backend_registered();
   reset_state();
 
-  const connection conn(make_connection_info());
+  const connection conn(make_connection_info(), 50);
 
   REQUIRE(conn.str(make_context("SELECT 1")) == "SELECT 1");
 }

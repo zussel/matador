@@ -9,7 +9,7 @@
 
 namespace matador::test {
 TableSequenceFixture::TableSequenceFixture()
-: db(connection::dns) {
+: db(connection::dns, 50) {
   REQUIRE(db.open());
 
   REQUIRE(query::create()

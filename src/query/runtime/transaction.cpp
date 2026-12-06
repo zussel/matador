@@ -52,9 +52,9 @@ result<void, error> transaction::commit() const {
   }
 
   return conn->begin()
-    .and_then([this, &conn] { return execute_steps(*conn, context_->insert_steps_); })
-    .and_then([this, &conn] { return execute_steps(*conn, context_->update_steps_); })
-    .and_then([this, &conn] { return execute_steps(*conn, context_->remove_steps_); })
+    .and_then([this, &conn] { return execute_steps(conn, context_->insert_steps_); })
+    .and_then([this, &conn] { return execute_steps(conn, context_->update_steps_); })
+    .and_then([this, &conn] { return execute_steps(conn, context_->remove_steps_); })
     .and_then([&conn] { return conn->commit(); })
     .and_then([this] { return finalize_steps(context_->insert_steps_); })
     .and_then([this] { return finalize_steps(context_->update_steps_); })
@@ -82,13 +82,13 @@ result<void, error> transaction::rollback() const {
   return ok<void>();
 }
 
-result<void, error> transaction::execute_steps(executor &conn, std::vector<std::unique_ptr<execute_step>> &steps) const {
+result<void, error> transaction::execute_steps(const connection_ptr &conn, std::vector<std::unique_ptr<execute_step>> &steps) const {
   for (auto &step : steps) {
-    if (const auto result = step->prepare(conn); !result.is_ok()) {
+    if (const auto result = step->prepare(*conn); !result.is_ok()) {
       return failure(result.err());
     }
 
-    auto stmt = session_.cache_.acquire(step->ctx());
+    auto stmt = conn->prepare_cached(step->ctx());
     if (!stmt.is_ok()) {
       return failure(stmt.err());
     }

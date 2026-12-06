@@ -19,7 +19,7 @@ TEST_CASE("Test statement cache", "[statement][cache]") {
   backend_provider::instance().register_backend("noop", std::make_unique<orm::test_backend_service>());
 
   matador::utils::message_bus bus;
-  connection_pool pool("noop://noop.db", 4);
+  connection_pool pool("noop://noop.db", 4, 50);
   statement_cache cache(bus, pool, 2);
 
   query_context ctx;
@@ -61,7 +61,7 @@ TEST_CASE("Test statement cache", "[statement][cache]") {
 TEST_CASE("Test LRU cache evicts oldest entries", "[statement][cache][evict]") {
   backend_provider::instance().register_backend("noop", std::make_unique<orm::test_backend_service>());
 
-  connection_pool pool("noop://noop.db", 4);
+  connection_pool pool("noop://noop.db", 4, 50);
   message_bus bus;
   statement_cache cache(bus, pool, 2);
   RecordingObserver observer(bus);
@@ -110,7 +110,7 @@ TEST_CASE("Test LRU cache evicts oldest entries", "[statement][cache][evict]") {
 TEST_CASE("Test statement reuse avoids reprepare", "[statement][cache][prepare]") {
   backend_provider::instance().register_backend("noop", std::make_unique<orm::test_backend_service>());
 
-  connection_pool pool("noop://noop.db", 4);
+  connection_pool pool("noop://noop.db", 4, 50);
   message_bus bus;
   statement_cache cache(bus, pool, 2);
   RecordingObserver observer(bus);
@@ -129,7 +129,7 @@ TEST_CASE("Test statement reuse avoids reprepare", "[statement][cache][prepare]"
 TEST_CASE("Race condition simulation with mixed access", "[statement_cache][race]") {
   backend_provider::instance().register_backend("noop", std::make_unique<orm::test_backend_service>());
 
-  connection_pool pool("noop://noop.db", 4);
+  connection_pool pool("noop://noop.db", 4, 50);
   message_bus bus;
   statement_cache cache(bus, pool, 5);
 

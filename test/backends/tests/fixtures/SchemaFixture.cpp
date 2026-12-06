@@ -4,5 +4,5 @@
 
 namespace matador::test {
 SchemaFixture::SchemaFixture()
-: pool(connection::dns, 4) {}
+: pool(connection::dns, 4, 50) {}
 }

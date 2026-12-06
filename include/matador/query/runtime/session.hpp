@@ -152,19 +152,18 @@ result<object_ptr<Type>, error> session::insert(object_ptr<Type> obj) {
     return ok(obj);
   }
 
-  // Execute all steps; for Identity steps read RETURNING and write pk back into the object
-  for (auto &step : *steps) {
-    const auto conn = pool_.acquire();
-    if (!conn.valid()) {
-      return failure(make_error(error_code::FailedToAcquirePool, "Failed to acquire connection pool for primary key generation."));
-    }
+  // Execute all steps on one leased connection; for Identity steps read RETURNING and write pk back into the object
+  const auto conn = pool_.acquire();
+  if (!conn.valid()) {
+    return failure(make_error(error_code::FailedToAcquirePool, "Failed to acquire connection for insert."));
+  }
 
+  for (auto &step : *steps) {
     if (const auto result = step->prepare(*conn); !result.is_ok()) {
       return failure(result.err());
     }
-    conn.release();
 
-    auto stmt = cache_.acquire(step->ctx());
+    auto stmt = conn->prepare_cached(step->ctx());
     if (!stmt.is_ok()) {
       return failure(stmt.err());
     }
@@ -283,18 +282,17 @@ result<void, error> session::remove(const object_ptr<Type> &obj) {
     return ok<void>();
   }
 
-  for (auto &step : *steps) {
-    const auto conn = pool_.acquire();
-    if (!conn.valid()) {
-      return failure(make_error(error_code::FailedToAcquirePool, "Failed to acquire connection pool for primary key generation."));
-    }
+  const auto conn = pool_.acquire();
+  if (!conn.valid()) {
+    return failure(make_error(error_code::FailedToAcquirePool, "Failed to acquire connection for remove."));
+  }
 
+  for (auto &step : *steps) {
     if (const auto result = step->prepare(*conn); !result.is_ok()) {
       return failure(result.err());
     }
-    conn.release();
 
-    auto stmt = cache_.acquire(step->ctx());
+    auto stmt = conn->prepare_cached(step->ctx());
     if (!stmt.is_ok()) {
       return failure(stmt.err());
     }

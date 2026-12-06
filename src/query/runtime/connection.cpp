@@ -54,25 +54,30 @@ void connection::connection_deleter::operator()(connection_impl *impl) const noe
   }
 }
 
-connection::connection(const connection_info &info, const logger_ptr& sql_logger)
+connection::connection(const connection_info &info, const size_t capacity, const logger_ptr& sql_logger)
 : logger_(normalize_logger(sql_logger)) {
   connection_.reset(backend_provider::instance().create_connection(info.type, info));
+  statement_cache_.capacity(capacity);
 }
 
 connection::connection(const connection_info &info,
                        std::shared_ptr<resolver_service> resolver,
+                       const size_t capacity,
                        const logger_ptr& sql_logger)
 : logger_(normalize_logger(sql_logger))
 , resolver_service_(normalize_resolver(std::move(resolver))) {
   connection_.reset(backend_provider::instance().create_connection(info.type, info));
+  statement_cache_.capacity(capacity);
 }
 
-connection::connection(const std::string &dns, const logger_ptr &sql_logger)
-: connection(connection_info::parse(dns), sql_logger) {}
+connection::connection(const std::string &dns, const size_t capacity, const logger_ptr &sql_logger)
+: connection(connection_info::parse(dns), capacity, sql_logger) {}
 
-connection::connection(const std::string &dns, const std::shared_ptr<resolver_service> &resolver,
+connection::connection(const std::string &dns,
+                       const std::shared_ptr<resolver_service> &resolver,
+                       const size_t capacity,
                        const logger_ptr &sql_logger)
-: connection(connection_info::parse(dns), resolver, sql_logger) {}
+: connection(connection_info::parse(dns), resolver, capacity, sql_logger) {}
 
 connection::~connection() {
   if (!connection_) {
@@ -185,6 +190,10 @@ result<statement, error> connection::prepare(const query_context &ctx) const {
   }
 
   return ok(statement(std::make_shared<connection_statement_proxy>(result.release()), logger_));
+}
+
+result<statement, error> connection::prepare_cached(const query_context &ctx) {
+  return statement_cache_.acquire(*this, ctx);
 }
 
 std::string connection::str(const query_context &ctx) const {

@@ -30,6 +30,7 @@ add_executable(MatadorTests
     query/SelectIntermediateTest.cpp
     query/SelectQueryBuilderTest.cpp
     query/StatementCacheTest.cpp
+    query/ConnectionStatementCacheTest.cpp
     query/TableTest.cpp
     query/TransactionTest.cpp
     query/UpdateIntermediateTest.cpp

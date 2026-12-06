@@ -12,7 +12,7 @@ namespace matador::test {
 QueryFixture::QueryFixture() {
   query::backend_provider::instance().register_backend("noop", std::make_unique<orm::test_backend_service>());
 
-  db = std::make_unique<query::connection>("noop://noop.db");
+  db = std::make_unique<query::connection>("noop://noop.db", 50);
 }
 
 std::unordered_map<std::type_index, query::query_contexts> QueryFixture::to_contexts_by_name(const query::basic_schema& scm, const query::dialect& d) {

@@ -14,6 +14,7 @@
 namespace matador::query {
 class session;
 class basic_schema;
+class connection_ptr;
 
 struct tracked_entity {
   std::shared_ptr<void> entity;
@@ -49,7 +50,7 @@ public:
   result<void, error> rollback() const;
 
 private:
-  result<void, error> execute_steps(executor &conn, std::vector<std::unique_ptr<execute_step>> &steps) const;
+  result<void, error> execute_steps(const connection_ptr &conn, std::vector<std::unique_ptr<execute_step>> &steps) const;
   result<void, error> finalize_steps(const std::vector<std::unique_ptr<execute_step>> &steps) const;
 
 private:

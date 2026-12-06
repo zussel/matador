@@ -28,7 +28,7 @@ TEST_CASE("Multithreaded stress test", "[statement][cache][stress]") {
     contexts.push_back({sql, std::hash<std::string>{}(sql)});
   }
 
-  connection_pool pool("noop://noop.db", 4);
+  connection_pool pool("noop://noop.db", 4, 50);
   message_bus bus;
   statement_cache cache(bus, pool, 5);
   RecordingObserver observer(bus);
