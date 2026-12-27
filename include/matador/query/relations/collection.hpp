@@ -60,6 +60,14 @@ public:
     return proxy_;
   }
 
+  void restore_proxy(const std::shared_ptr<abstract_collection_proxy<Type>> &snapshot) {
+    if (!proxy_ || !snapshot) {
+      throw std::invalid_argument("Cannot restore an empty collection proxy snapshot");
+    }
+    proxy_->restore(*snapshot);
+  }
+
+
   void owner_info(const std::pair<std::type_index, identifier>& info) {
     proxy_->owner_info(info);
   }

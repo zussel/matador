@@ -59,6 +59,7 @@ add_executable(MatadorTests
     utils/ResultTest.cpp
     utils/StringTest.cpp
     utils/VersionTest.cpp
+  query/SnapshotServiceTest.cpp
 )
 
 target_include_directories(MatadorTests

@@ -135,6 +135,8 @@ public:
   [[nodiscard]] virtual bool empty() const = 0;
 
   [[nodiscard]] virtual const identifier& owner_id() const = 0;
+  [[nodiscard]] virtual std::shared_ptr<abstract_collection_proxy> snapshot() const = 0;
+  virtual void restore(const abstract_collection_proxy &snapshot) = 0;
 
   void owner_info(const std::pair<std::type_index, identifier>& info) {
     owner_info_ = info;
@@ -175,6 +177,35 @@ public:
 
   [[nodiscard]] const identifier& owner_id() const override {
     return owner_id_;
+  }
+
+  [[nodiscard]] std::shared_ptr<abstract_collection_proxy<Type>> snapshot() const override {
+    auto result = std::make_shared<collection_proxy>();
+    std::lock_guard lock(mutex_);
+    result->items_ = this->items_;
+    result->owner_info_ = this->owner_info_;
+    result->owner_id_ = owner_id_;
+    result->loaded_.store(loaded_.load());
+    result->resolver_ = resolver_;
+    result->state_ = state_;
+    return result;
+  }
+
+  void restore(const abstract_collection_proxy<Type> &source) override {
+    const auto *snapshot_proxy = dynamic_cast<const collection_proxy*>(&source);
+    if (!snapshot_proxy) {
+      throw std::invalid_argument("Cannot restore collection from an incompatible proxy snapshot");
+    }
+    if (snapshot_proxy == this) {
+      return;
+    }
+    std::scoped_lock lock(mutex_, snapshot_proxy->mutex_);
+    this->items_ = snapshot_proxy->items_;
+    this->owner_info_ = snapshot_proxy->owner_info_;
+    owner_id_ = snapshot_proxy->owner_id_;
+    loaded_.store(snapshot_proxy->loaded_.load());
+    resolver_ = snapshot_proxy->resolver_;
+    state_ = snapshot_proxy->state_;
   }
 
   [[nodiscard]] collection_proxy_state state() const {

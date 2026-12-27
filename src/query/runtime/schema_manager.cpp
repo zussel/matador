@@ -67,9 +67,7 @@ query_context build_add_constraint_context(const schema_node &node,
   return {};
 }
 
-query_context build_drop_constraint_context(const schema_node &node,
-                                            const class constraint &cons,
-                                            const dialect &d) {
+query_context build_drop_constraint_context(const schema_node &node, const class constraint &cons, const dialect &d) {
   return alter()
       .table(node.name())
       .drop_constraint(cons)
