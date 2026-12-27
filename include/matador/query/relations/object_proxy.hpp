@@ -1,8 +1,8 @@
 #ifndef OBJECT_PROXY_HPP
 #define OBJECT_PROXY_HPP
 
+#include "matador/query/relations/change_tracker.hpp"
 #include "matador/query/relations/primary_key_resolver.hpp"
-#include "matador/query/relations/object_modification_tracker.hpp"
 
 #include "matador/query/relations/object_resolver.hpp"
 
@@ -215,7 +215,7 @@ private:
     return resolve_object();
   }
 
-  [[nodiscard]] std::shared_ptr<object_modification_tracker> modification_tracker() const {
+  [[nodiscard]] std::shared_ptr<change_tracker> modification_tracker() const {
     std::lock_guard lock(mutex_);
     if (!tracker_assigned_) {
       return {};
@@ -272,7 +272,7 @@ private:
   object_lookup_kind lookup_kind_{object_lookup_kind::primary_key};
   object_state state_{object_state::Transient};
   uint64_t generation_{};
-  std::weak_ptr<object_modification_tracker> tracker_{};
+  std::weak_ptr<change_tracker> tracker_{};
   bool tracker_assigned_{};
   mutable std::mutex mutex_{};
 };

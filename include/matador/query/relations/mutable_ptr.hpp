@@ -1,7 +1,7 @@
 #ifndef MATADOR_MUTABLE_PTR_HPP
 #define MATADOR_MUTABLE_PTR_HPP
 
-#include "matador/query/relations/object_modification_tracker.hpp"
+#include "matador/query/relations/change_tracker.hpp"
 #include "matador/query/relations/object_proxy.hpp"
 
 #include <memory>
@@ -36,7 +36,7 @@ private:
 
   mutable_ptr(std::shared_ptr<object_proxy<Type>> proxy,
               std::shared_ptr<Type> object,
-              std::weak_ptr<object_modification_tracker> tracker,
+              std::weak_ptr<change_tracker> tracker,
               const uint64_t proxy_generation,
               const uint64_t tracker_generation,
               const bool session_bound)
@@ -61,7 +61,7 @@ private:
 
   std::shared_ptr<object_proxy<Type>> proxy_;
   std::shared_ptr<Type> object_;
-  std::weak_ptr<object_modification_tracker> tracker_;
+  std::weak_ptr<change_tracker> tracker_;
   uint64_t proxy_generation_{};
   uint64_t tracker_generation_{};
   bool session_bound_{};

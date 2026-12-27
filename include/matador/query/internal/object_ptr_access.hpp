@@ -31,7 +31,7 @@ struct object_ptr_access final {
 
   template<class Type>
   static void validate_tracker_association(const object_ptr<Type> &ptr,
-                                           const std::shared_ptr<object_modification_tracker> &tracker) {
+                                           const std::shared_ptr<change_tracker> &tracker) {
     if (ptr.proxy_) {
       ptr.proxy_->validate_tracker_association(tracker);
     }
@@ -39,7 +39,7 @@ struct object_ptr_access final {
 
   template<class Type>
   static bool associate_tracker(const object_ptr<Type> &ptr,
-                                const std::shared_ptr<object_modification_tracker> &tracker) {
+                                const std::shared_ptr<change_tracker> &tracker) {
     if (ptr.proxy_) {
       return ptr.proxy_->try_associate_tracker(tracker);
     }

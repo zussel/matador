@@ -2,8 +2,8 @@
 #define MATADOR_SNAPSHOT_SERVICE_HPP
 
 #include "matador/query/mapping/access.hpp"
+#include "matador/query/relations/change_tracker.hpp"
 #include "matador/query/relations/collection_proxy.hpp"
-#include "matador/query/relations/object_modification_tracker.hpp"
 #include "matador/query/runtime/error_code.hpp"
 
 #include "matador/utils/error.hpp"
@@ -20,7 +20,7 @@
 #include <vector>
 
 namespace matador::query {
-using snapshot_storage_keeper = object_modification_tracker::storage_keeper;
+using snapshot_storage_keeper = change_tracker::storage_keeper;
 
 class object_snapshot {
 public:
@@ -191,7 +191,7 @@ private:
 }
 
 template<class Type>
-object_modification_tracker::snapshot_restore capture_transaction_snapshot(
+change_tracker::snapshot_restore capture_transaction_snapshot(
   const std::shared_ptr<Type> &object, const std::shared_ptr<object_proxy<Type>> &proxy) {
   if (!object || !proxy) {
     throw std::invalid_argument("Cannot snapshot an empty transaction object");
