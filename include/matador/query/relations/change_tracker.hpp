@@ -9,8 +9,7 @@
 namespace matador::query {
 class change_tracker {
 public:
-  using storage_keeper = std::function<void(const std::shared_ptr<void> &)>;
-  using snapshot_restore = std::function<void(const storage_keeper &)>;
+  using snapshot_restore = std::function<void()>;
   using snapshot_factory = std::function<snapshot_restore()>;
 
   virtual ~change_tracker() = default;

@@ -44,7 +44,7 @@ TEST_CASE("Collection proxy attaches and merges local elements once", "[collecti
   auto db_new = make_child(3, true);
   auto resolver = std::make_shared<test_resolver>();
   resolver->items = {db_duplicate, db_keyed, db_new, db_new};
-  collection<child_ptr> values(std::vector<child_ptr>{local, transient, transient_with_key});
+  collection values(std::vector{local, transient, transient_with_key});
   auto copy = values;
   auto proxy = values.proxy();
   proxy->attach(resolver, identifier(uint64_t{42}));

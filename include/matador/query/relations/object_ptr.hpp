@@ -1,6 +1,7 @@
 #ifndef OBJECT_PTR_HPP
 #define OBJECT_PTR_HPP
 
+#include "matador/query/mapping/snapshot_service.hpp"
 #include "matador/query/model/identifier.hpp"
 #include "matador/query/relations/mutable_ptr.hpp"
 #include "matador/query/relations/object_proxy.hpp"
@@ -9,6 +10,8 @@
 
 namespace matador::query {
 struct object_ptr_access;
+template<class Type>
+change_tracker::snapshot_restore capture_transaction_snapshot(const std::shared_ptr<Type> &object, const std::shared_ptr<object_proxy<Type>> &proxy);
 
 struct null_object_ptr_t {
   constexpr null_object_ptr_t() = default;
@@ -102,12 +105,12 @@ public:
     }
 
     const auto tracker = proxy_->modification_tracker();
-    // if (tracker) {
-    //   tracker->before_modify(typeid(Type), std::static_pointer_cast<void>(object),
-    //                          std::static_pointer_cast<void>(proxy_), [object, proxy = proxy_] {
-    //                            return capture_transaction_snapshot(object, proxy);
-    //                          });
-    // }
+    if (tracker) {
+      tracker->mark_modified(typeid(Type), std::static_pointer_cast<void>(object),
+                             std::static_pointer_cast<void>(proxy_), [object, proxy = proxy_] {
+                               return capture_transaction_snapshot(object, proxy);
+                             });
+    }
 
     return mutable_ptr<Type>(proxy_, std::move(object), tracker, proxy_->generation(),
                              tracker ? tracker->generation() : 0, static_cast<bool>(tracker));
@@ -195,6 +198,19 @@ private:
 private:
   std::shared_ptr<object_proxy<Type>> proxy_{};
 };
+
+template<class Type>
+change_tracker::snapshot_restore capture_transaction_snapshot(const std::shared_ptr<Type> &object, const std::shared_ptr<object_proxy<Type>> &proxy) {
+  if (!object || !proxy) {
+    throw std::invalid_argument("Cannot snapshot an empty transaction object");
+  }
+  auto result = detail::snapshot_service::capture(*object);
+  auto snapshot = std::make_shared<object_snapshot>(*result);
+  return [object, snapshot = std::move(snapshot)] {
+    (void)object;
+    snapshot->restore();
+  };
+}
 
 template<typename>
 struct is_object_ptr : std::false_type {

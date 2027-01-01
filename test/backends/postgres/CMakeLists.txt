@@ -28,6 +28,7 @@ set(TEST_SOURCES
   ../tests/SessionTest.cpp
   ../tests/StatementTest.cpp
   ../tests/TableSequenceTest.cpp
+  ../tests/TransactionTest.cpp
   ../tests/TypeTraitsTest.cpp
   ../tests/fixtures/QueryFixture.cpp
   ../tests/fixtures/SchemaFixture.cpp

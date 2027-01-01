@@ -68,9 +68,8 @@ std::vector<column>::iterator table_generator::find_column_by_name(const std::st
   });
 }
 
-void table_generator::prepare_primary_key(const column &col, identifier &&pk) const {
+void table_generator::prepare_primary_key(const column &col, identifier &&/*pk*/) const {
   table_->update_primary_key_index(col.index());
-  // table_->pk_identifier_ = std::move(pk);
 }
 
 void table_generator::prepare_relation_table(const std::string &join_column, const std::string &inverse_join_column) const {

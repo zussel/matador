@@ -148,8 +148,9 @@ TEST_CASE("Delete query builder deletes has_many children before the parent obje
   delete_query_builder<department> builder(scm, contexts);
 
   const auto dep = make_object<department>(1U, "engineering");
-  dep.modify()->employees.push_back(make_object<employee>(2U, "Alice", "Smith", dep));
-  dep.modify()->employees.push_back(make_object<employee>(3U, "Bob", "Miller", dep));
+  auto dep_edit = dep.modify();
+  dep_edit->employees.push_back(make_object<employee>(2U, "Alice", "Smith", dep));
+  dep_edit->employees.push_back(make_object<employee>(3U, "Bob", "Miller", dep));
 
   const auto result = builder.build(dep);
 
@@ -182,8 +183,9 @@ TEST_CASE("Delete query builder skips duplicate objects during cascading deletes
   const auto dep = make_object<department>(1U, "engineering");
   const auto alice = make_object<employee>(2U, "Alice", "Smith", dep);
 
-  dep.modify()->employees.push_back(alice);
-  dep.modify()->employees.push_back(alice);
+  auto dep_edit = dep.modify();
+  dep_edit->employees.push_back(alice);
+  dep_edit->employees.push_back(alice);
 
   const auto result = builder.build(dep);
 
@@ -217,8 +219,9 @@ TEST_CASE("Delete query builder cascades many-to-many persistent objects before 
   pancakes.change_state(object_state::Persistent);
   bread.change_state(object_state::Persistent);
 
-  flour.modify()->recipes.push_back(pancakes);
-  flour.modify()->recipes.push_back(bread);
+  auto flour_edit = flour.modify();
+  flour_edit->recipes.push_back(pancakes);
+  flour_edit->recipes.push_back(bread);
 
   const auto result = builder.build(flour);
 
@@ -249,8 +252,9 @@ TEST_CASE("Delete query builder ignores transient many-to-many objects", "[query
   delete_query_builder<ingredient> builder(scm, contexts);
 
   const auto flour = make_object<ingredient>(1U, "flour");
-  flour.modify()->recipes.push_back(make_object<recipe>(2U, "pancakes"));
-  flour.modify()->recipes.push_back(make_object<recipe>(3U, "bread"));
+  auto flour_edit = flour.modify();
+  flour_edit->recipes.push_back(make_object<recipe>(2U, "pancakes"));
+  flour_edit->recipes.push_back(make_object<recipe>(3U, "bread"));
 
   const auto result = builder.build(flour);
 

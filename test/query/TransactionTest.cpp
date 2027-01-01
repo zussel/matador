@@ -2,6 +2,9 @@
 
 #include "fixtures/SessionFixture.hpp"
 
+#include "../models/airplane.hpp"
+#include "../models/department.hpp"
+
 #include "matador/query/interface/connection_impl.hpp"
 #include "matador/query/internal/execute_step.hpp"
 #include "matador/query/runtime/session.hpp"
@@ -203,4 +206,66 @@ TEST_CASE_METHOD(SessionFixture, "Finishing an older transaction leaves the newe
   REQUIRE(newer.active());
   REQUIRE(newer.commit().is_ok());
   REQUIRE_FALSE(newer.active());
+}
+
+
+TEST_CASE_METHOD(SessionFixture, "Rollback restores only its transaction context snapshots", "[query][transaction][unit]") {
+  session ses(make_session_context(2), scm);
+  auto older_context = std::make_shared<transaction::transaction_context>();
+  auto newer_context = std::make_shared<transaction::transaction_context>();
+  std::vector<std::string> restored;
+  int older_first{};
+  int older_second{};
+  int newer_only{};
+  REQUIRE(older_context->add_snapshot(&older_first, [&restored] { restored.emplace_back("older first"); }));
+  REQUIRE(older_context->add_snapshot(&older_second, [&restored] { restored.emplace_back("older second"); }));
+  REQUIRE(newer_context->add_snapshot(&newer_only, [&restored] { restored.emplace_back("newer"); }));
+  transaction older(ses, older_context);
+  transaction newer(ses, newer_context);
+
+  REQUIRE(older.rollback().is_ok());
+  REQUIRE((restored == std::vector<std::string>{"older second", "older first"}));
+  REQUIRE(newer.active());
+
+  REQUIRE(newer.rollback().is_ok());
+  REQUIRE((restored == std::vector<std::string>{"older second", "older first", "newer"}));
+}
+
+TEST_CASE_METHOD(SessionFixture, "Session mutation handles follow transaction and owner lifetime", "[query][transaction][unit]") {
+  REQUIRE(scm.attach<airplane>("airplanes").is_ok());
+  auto plane = make_object<airplane>(1U, "brand", "model");
+  matador::query::mutable_ptr<airplane> after_rollback;
+  {
+    session ses(make_session_context(2), scm);
+    auto tx = ses.begin();
+    REQUIRE(ses.insert(plane).is_ok());
+    REQUIRE_THROWS_AS(plane.modify(), std::logic_error);
+    REQUIRE(tx.rollback().is_ok());
+    REQUIRE(plane->model == "model");
+
+    after_rollback = plane.modify();
+    auto tx2 = ses.begin();
+    REQUIRE_THROWS_AS(after_rollback->model, std::logic_error);
+    REQUIRE_THROWS_AS(plane.modify(), std::logic_error);
+    REQUIRE(tx2.commit().is_ok());
+    REQUIRE(plane->model == "model");
+    after_rollback = plane.modify();
+  }
+  REQUIRE_THROWS_AS(after_rollback->model, std::logic_error);
+  REQUIRE_THROWS_AS(plane.modify(), std::logic_error);
+}
+
+TEST_CASE_METHOD(SessionFixture, "Rollback reverses relation links made by insert builder", "[query][transaction][unit]") {
+  REQUIRE(scm.attach<department>("departments").is_ok());
+  REQUIRE(scm.attach<employee>("employees").is_ok());
+  auto dep = make_object<department>(1U, "engineering");
+  auto worker = make_object<employee>(2U, "Alice", "Smith", matador::query::object_ptr<department>{});
+  dep.modify()->employees.push_back(worker);
+  session ses(make_session_context(2), scm);
+  auto tx = ses.begin();
+
+  REQUIRE(ses.insert(dep).is_ok());
+  REQUIRE(worker->dep == dep);
+  REQUIRE(tx.rollback().is_ok());
+  REQUIRE_FALSE(worker->dep);
 }

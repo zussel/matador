@@ -9,6 +9,7 @@
 #include "matador/query/internal/object_ptr_access.hpp"
 #include "matador/query/internal/query_contexts.hpp"
 #include "matador/query/internal/select_query_builder.hpp"
+#include "matador/query/internal/session_change_tracker.hpp"
 
 #include "matador/query/relations/object_cache.hpp"
 #include "matador/query/relations/object_ptr.hpp"
@@ -125,6 +126,7 @@ private:
 
   const basic_schema &schema_;
   mutable std::unordered_map<std::string, std::vector<column> > prototypes_;
+  std::shared_ptr<session_change_tracker> tracker_{std::make_shared<session_change_tracker>()};
   std::shared_ptr<resolver_service> resolver_service_;
   std::unordered_map<std::type_index, query_contexts> contexts_by_type_;
   std::shared_ptr<transaction::transaction_context> transaction_context_;
@@ -133,7 +135,9 @@ private:
 template<typename Type>
 result<object_ptr<Type>, error> session::insert(object_ptr<Type> obj) {
   if (obj.is_persistent()) {
-    return ok(obj);
+    return object_ptr_access::associate_tracker(obj, tracker_).and_then([obj](bool) -> result<object_ptr<Type>, error> {
+      return ok(obj);
+    });
   }
 
   if (const auto it = schema_.find(typeid(Type)); it == schema_.end()) {
@@ -147,8 +151,13 @@ result<object_ptr<Type>, error> session::insert(object_ptr<Type> obj) {
     return failure(make_error(error_code::FailedToBuildQuery, "Failed to build insert dependency queries."));
   }
 
+  if (const auto associated = iqb.associate_tracker(tracker_); !associated.is_ok()) {
+    return failure(associated.err());
+  }
+
   if (transaction_context_ != nullptr) {
-    transaction_context_->add_insert_steps(std::move(*steps));
+    transaction_context_->add_insert_steps(std::move(*steps), iqb.undo_actions());
+    iqb.commit_tracker_association();
     return ok(obj);
   }
 

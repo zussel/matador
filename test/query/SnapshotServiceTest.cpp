@@ -9,12 +9,14 @@
 #include "../models/recipe.hpp"
 
 namespace {
-struct view_data {
-  std::string_view text;
+struct owning_string_data {
+  std::string text;
+  std::optional<std::string> optional_text;
 
   template<class Operator>
   void process(Operator &op) {
     matador::query::access::attribute(op, "text", text);
+    matador::query::access::attribute(op, "optional_text", optional_text);
   }
 };
 
@@ -61,24 +63,6 @@ TEST_CASE("Mapped snapshots restore transient fields and collection proxy state 
   REQUIRE(recipe->ingredients.size() == 1);
   REQUIRE(recipe_entity->ingredients.proxy() == original_proxy);
   REQUIRE((*recipe->ingredients.begin()).get() == ingredient.get());
-}
-
-TEST_CASE("Mapped snapshots own restored string_view storage", "[query][binary_snapshot][unit]") {
-  std::string source = "first baseline";
-  view_data object{std::string_view(source)};
-  const auto snapshot = detail::snapshot_service::capture(object);
-  REQUIRE(snapshot.is_ok());
-  source.assign(1024, 'x');
-
-  std::vector<std::shared_ptr<void>> retained_storage;
-  snapshot->restore([&retained_storage](const auto &storage) {
-    retained_storage.push_back(storage);
-  });
-
-  REQUIRE(object.text == "first baseline");
-  REQUIRE_FALSE(retained_storage.empty());
-  source.assign(2048, 'y');
-  REQUIRE(object.text == "first baseline");
 }
 
 TEST_CASE("Mapped snapshot capture does not resolve an unloaded collection", "[query][binary_snapshot][unit]") {

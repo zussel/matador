@@ -6,6 +6,7 @@
 #include "matador/query/resolver_service.hpp"
 #include "matador/query/runtime/error_code.hpp"
 #include "matador/query/relations/join_columns_collector.hpp"
+#include "matador/query/internal/object_ptr_access.hpp"
 
 namespace matador::query {
 class collection_resolver_attacher {
@@ -34,8 +35,8 @@ public:
       missing_resolver_ = true;
       return;
     }
-    ptr.proxy()->resolver(resolver);
-    ptr.proxy()->primary_key(pk_);
+    object_ptr_access::proxy(ptr)->resolver(resolver);
+    object_ptr_access::proxy(ptr)->primary_key(pk_);
   }
 
   template<typename T>

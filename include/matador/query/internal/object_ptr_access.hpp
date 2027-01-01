@@ -30,20 +30,20 @@ struct object_ptr_access final {
   }
 
   template<class Type>
-  static void validate_tracker_association(const object_ptr<Type> &ptr,
-                                           const std::shared_ptr<change_tracker> &tracker) {
+  static result<void, error> validate_tracker_association(const object_ptr<Type> &ptr, const std::shared_ptr<change_tracker> &tracker) {
     if (ptr.proxy_) {
-      ptr.proxy_->validate_tracker_association(tracker);
+      return ptr.proxy_->validate_tracker_association(tracker);
     }
+
+    return ok<void>();
   }
 
   template<class Type>
-  static bool associate_tracker(const object_ptr<Type> &ptr,
-                                const std::shared_ptr<change_tracker> &tracker) {
+  static result<bool, error> associate_tracker(const object_ptr<Type> &ptr, const std::shared_ptr<change_tracker> &tracker) {
     if (ptr.proxy_) {
-      return ptr.proxy_->try_associate_tracker(tracker);
+      return ptr.proxy_->associate_tracker(tracker);
     }
-    return false;
+    return ok(false);
   }
 
   template<class Type>

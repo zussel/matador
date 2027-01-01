@@ -307,7 +307,7 @@ TEST_CASE("query_result_impl handles eager has_one rows", "[query_result_impl]")
   REQUIRE(model.child_->id == 2);
   REQUIRE(model.child_->name == "child");
   REQUIRE(model.child_.primary_key() == matador::query::identifier(uint64_t{2}));
-  model.child_.proxy()->attach(nullptr);
+  matador::query::object_ptr_access::proxy(model.child_)->attach(nullptr);
   REQUIRE(model.child_->id == 2);
   REQUIRE(joined_resolver->calls == 1);
   REQUIRE(joined_resolver->last_id == matador::query::identifier(uint64_t{1}));

@@ -20,6 +20,7 @@ session::session(session_context&& ctx, const basic_schema &scm)
 , object_cache_(ctx.bus)
 , schema_(scm)
 , resolver_service_(ctx.resolver) {
+  resolver_service_->change_tracker(tracker_);
   using namespace matador::utils;
   resolver_producer_registry relation_producers;
   for (const auto &node : schema_) {

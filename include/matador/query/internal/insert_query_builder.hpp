@@ -1,66 +1,32 @@
 #ifndef MATADOR_INSERT_QUERY_BUILDER_HPP
 #define MATADOR_INSERT_QUERY_BUILDER_HPP
 
+#include "matador/query/builder/query_builder_utils.hpp"
+
+#include "matador/query/intermediates/executable_query.hpp"
+
+#include "matador/query/internal/execute_step.hpp"
+#include "matador/query/internal/has_many_linker.hpp"
+#include "matador/query/internal/insert_step.hpp"
+#include "matador/query/internal/insert_visit_state.hpp"
+#include "matador/query/internal/query_contexts.hpp"
+
+#include "matador/query/model/many_to_many_relation.hpp"
+
 #include "matador/query/relations/collection.hpp"
 #include "matador/query/relations/object_ptr.hpp"
-#include "matador/query/builder/query.hpp"
-#include "matador/query/builder/query_builder_utils.hpp"
-#include "matador/query/intermediates/executable_query.hpp"
-#include "matador/query/internal/execute_step.hpp"
-#include "matador/query/internal/insert_step.hpp"
-#include "matador/query/internal/primary_key_accessor.hpp"
-#include "matador/query/internal/query_contexts.hpp"
-#include "matador/query/model/many_to_many_relation.hpp"
-#include "matador/query/runtime/statement.hpp"
+
 #include "matador/query/schema/basic_schema.hpp"
 
 #include "matador/utils/error_exception.hpp"
 
 namespace matador::query {
-class statement_cache;
-}
-
-namespace matador::query {
-template < class ObjectType >
-class has_many_linker {
-public:
-  has_many_linker(const object_ptr<ObjectType> &ptr, std::string join_column)
-  : ptr_(ptr), join_column_(std::move(join_column)) {}
-  template<typename BaseType>
-  static void on_base(const BaseType&) {}
-  template < class PrimaryKeyType >
-  static void on_primary_key(const char * /*id*/, PrimaryKeyType &, const primary_key_options& /*attr*/) {}
-  static void on_revision(const char * /*id*/, uint64_t &/*rev*/) {}
-  template<typename Type>
-  static void on_attribute(const char * /*id*/, Type &, const column_options &/*attr*/) {}
-  template<class Pointer>
-  static void on_belongs_to(const char * /*id*/, Pointer &/*obj*/, const foreign_key_options &/*attr*/) {}
-  void on_belongs_to(const char *id, object_ptr<ObjectType> &obj, const foreign_key_options &/*attr*/) {
-    if (id != join_column_) {
-      return;
-    }
-
-    obj = ptr_;
-  }
-  template<class Pointer>
-  static void on_has_one(const char * /*id*/, Pointer &/*obj*/, const char * /*join_column*/, const foreign_key_options &/*attr*/) {}
-  template<class CollectionType>
-  static void on_has_many(const char * /*id*/, CollectionType &/*con*/, const char *, const foreign_key_options &/*attr*/, std::enable_if_t<!is_object_ptr<typename CollectionType::value_type>::value> * = nullptr) {}
-  template<class Collection>
-  static void on_has_many_to_many(const char * /*id*/, Collection &/*container*/, const char * /*join_column*/, const char * /*inverse_join_column*/, const foreign_key_options & ) {}
-  template<class Collection>
-  static void on_has_many_to_many(const char * /*id*/, Collection &/*container*/, const foreign_key_options & ) {}
-
-private:
-  object_ptr<ObjectType> ptr_;
-  std::string join_column_;
-};
-
 template < typename ObjectType >
 class insert_step_processor {
 public:
-  explicit insert_step_processor(query_builder_context &ctx)
+  explicit insert_step_processor(query_builder_context &ctx, insert_visit_state &visit_state)
   : ctx_{ctx}
+  , visit_state_{visit_state}
   {}
 
   result<void, error> build(object_ptr<ObjectType> ptr, const bool as_relation_step = false) {
@@ -68,12 +34,21 @@ public:
       return failure(error{error_code::InvalidObject, "Object is null"});
     }
     ptr_ = ptr;
+    visit_state_.track(ptr_);
 
     const auto key = make_entity_visit_key<ObjectType>(*ptr_);
+    const auto *entity = object_ptr_access::object(ptr_).get();
+    const auto proxy = object_ptr_access::proxy(ptr_).get();
     if (ctx_.visited_.find(key) != ctx_.visited_.end()) {
+      for (const auto &visited : visit_state_.entities) {
+        if (visited.key == key && (visited.entity != entity || visited.proxy != proxy)) {
+          return failure(error{error_code::InvalidObject, "Multiple proxies or entities have the same identity"});
+        }
+      }
       return ok<void>();
     }
     ctx_.visited_.insert(key);
+    visit_state_.entities.push_back({key, entity, proxy});
 
     const auto it = ctx_.schema_.find(typeid(ObjectType));
     if (it == ctx_.schema_.end()) {
@@ -137,8 +112,7 @@ public:
       return;
     }
 
-    has_many_linker<ObjectType> linker(ptr_, join_column);
-    insert_step_processor<CollectionType> processor{ctx_};
+    insert_step_processor<CollectionType> processor{ctx_, visit_state_};
     for (auto &obj : objects) {
       if (!obj) {
         continue;
@@ -151,6 +125,8 @@ public:
         }
       }
 
+      auto owner = object_ptr_access::object(obj);
+      has_many_linker<ObjectType> linker(ptr_, join_column, visit_state_, owner);
       access::process(linker, *obj);
     }
   }
@@ -248,7 +224,7 @@ private:
       return;
     }
 
-    insert_step_processor<PointerType> processor{ctx_};
+    insert_step_processor<PointerType> processor{ctx_, visit_state_};
 
     auto result = processor.build(obj);
     if (!result) {
@@ -276,8 +252,6 @@ private:
       throw error_exception(error_code::UnknownType, "Unknown type for relation " + std::string{id});
     }
 
-    const auto n1 = std::type_index(typeid(LocalType)).name();
-    const auto n2 = it->info().type_index().name();
     if (std::type_index(typeid(LocalType)) != it->info().type_index()) {
       throw error_exception(error_code::InvalidRelationType, "Invalid relation type for " + std::string{id});
     }
@@ -289,7 +263,7 @@ private:
 
     std::ignore = ctx_.processing_many_to_many_relations_.insert(key);
     std::vector<std::unique_ptr<execute_step>> insert_relation_steps;
-    insert_step_processor<ForeignType> processor(ctx_);
+    insert_step_processor<ForeignType> processor(ctx_, visit_state_);
     for (auto &obj : objects) {
       if (!obj) {
         continue;
@@ -303,8 +277,6 @@ private:
       }
 
       auto rel = make_relation(obj);
-
-      // access::process(*this, *rel);
 
       insert_relation_steps.push_back(std::make_unique<insert_step_relation<LocalType>>(cit->second.insert, rel));
     }
@@ -327,6 +299,7 @@ private:
 
 private:
   query_builder_context& ctx_;
+  insert_visit_state& visit_state_;
   object_ptr<ObjectType> ptr_;
 };
 
@@ -339,30 +312,66 @@ public:
   {}
 
   result<std::vector<std::unique_ptr<execute_step>>, error> build(const object_ptr<ObjectType> &ptr) {
+    visit_state_ = {};
+    build_succeeded_ = false;
     if (const auto it = schema_.find(typeid(ObjectType)); it == schema_.end()) {
       return failure(error{error_code::UnknownType, "Unknown type for insert query"});
     }
 
     query_builder_context ctx{schema_, contexts_by_type_};
-    insert_step_processor<ObjectType> processor{ctx};
+    insert_step_processor<ObjectType> processor{ctx, visit_state_};
 
-    const auto result = processor.build(ptr);
-    if (!result) {
-      return failure(result.err());
+    try {
+      const auto result = processor.build(ptr);
+      if (!result) {
+        visit_state_.rollback_mutations();
+        visit_state_ = {};
+        return failure(result.err());
+      }
+
+      // relation inserts must run after all entity inserts were collected
+      for (auto &s : ctx.relation_steps_) {
+        ctx.steps_.push_back(std::move(s));
+      }
+      ctx.relation_steps_.clear();
+    } catch (...) {
+      visit_state_.rollback_mutations();
+      throw;
     }
 
-    // relation inserts must run after all entity inserts were collected
-    for (auto &s : ctx.relation_steps_) {
-      ctx.steps_.push_back(std::move(s));
-    }
-    ctx.relation_steps_.clear();
-
+    build_succeeded_ = true;
     return ok(std::move(ctx.steps_));
+  }
+
+  result<void, error> associate_tracker(const std::shared_ptr<change_tracker> &tracker) {
+    if (!build_succeeded_) {
+      return failure(error{error_code::Failure, "Cannot associate trackers before a successful insert graph build"});
+    }
+
+    return visit_state_.associate(tracker);
+  }
+
+  void rollback_tracker_association() noexcept {
+    visit_state_.rollback_association();
+  }
+
+  void commit_tracker_association() noexcept {
+    visit_state_.commit_association();
+  }
+
+  void rollback_builder_mutations() noexcept {
+    visit_state_.rollback_mutations();
+  }
+
+  std::vector<std::function<void()>> &undo_actions() noexcept {
+    return visit_state_.undo_actions;
   }
 
 private:
   const basic_schema &schema_;
   const std::unordered_map<std::type_index, query_contexts> &contexts_by_type_;
+  insert_visit_state visit_state_;
+  bool build_succeeded_{};
 };
 }
 #endif //MATADOR_INSERT_QUERY_BUILDER_HPP

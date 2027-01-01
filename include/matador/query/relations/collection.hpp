@@ -8,9 +8,9 @@ namespace matador::query {
 template < class Type >
 class collection {
 public:
-  using value_type = typename collection_proxy<Type>::value_type;
-  using iterator = typename collection_proxy<Type>::iterator;
-  using const_iterator = typename collection_proxy<Type>::const_iterator;
+  using value_type = typename abstract_collection_proxy<Type>::value_type;
+  using iterator = typename abstract_collection_proxy<Type>::iterator;
+  using const_iterator = typename abstract_collection_proxy<Type>::const_iterator;
 
   collection()
   : proxy_(std::make_shared<collection_proxy<Type>>()) {}

@@ -6,8 +6,14 @@
 #include "matador/query/model/primary_key_options.hpp"
 
 #include <optional>
+#include <string_view>
 
 namespace matador::query::access {
+template<class Type>
+struct is_non_owning_string_field : std::bool_constant<
+  std::is_same_v<std::decay_t<Type>, std::string_view> ||
+  std::is_same_v<std::decay_t<Type>, std::optional<std::string_view>>> {};
+
 template<class Operator, class Type>
 void process(Operator &op, Type &object) {
   object.process(op);
@@ -44,11 +50,13 @@ void revision(Operator &op, const char *id, uint64_t &value) {
 
 template<class Operator, class Type>
 void attribute(Operator &op, const char *id, Type &value, const column_options &attr = NullAttributes) {
+  static_assert(!is_non_owning_string_field<Type>::value, "Attribute type must not be 'std::string_view'");
   op.on_attribute(id, value, attr);
 }
 
 template<class Operator, class Type>
 void attribute(Operator &op, const char *id, std::optional<Type> &value, const column_options &attr = NullAttributes) {
+  static_assert(!is_non_owning_string_field<Type>::value, "Attribute type must not be 'std::optional<std::string_view>'");
   op.on_attribute(id, value, attr);
 }
 

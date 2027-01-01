@@ -143,6 +143,10 @@ add_library(matador
   ../include/matador/query/internal/object_utils.hpp
   query/internal/object_utils.cpp
   ../include/matador/query/mapping/snapshot_service.hpp
+  ../include/matador/query/internal/insert_visit_state.hpp
+  query/internal/insert_visit_state.cpp
+  ../include/matador/query/internal/has_many_linker.hpp
+  ../include/matador/query/relations/abstract_collection_proxy.hpp
 )
 
 include(GenerateExportHeader)

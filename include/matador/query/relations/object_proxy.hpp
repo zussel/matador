@@ -3,8 +3,12 @@
 
 #include "matador/query/relations/change_tracker.hpp"
 #include "matador/query/relations/primary_key_resolver.hpp"
-
 #include "matador/query/relations/object_resolver.hpp"
+
+#include "matador/query/runtime/error_code.hpp"
+
+#include "matador/utils/result.hpp"
+#include "matador/utils/error.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -43,6 +47,7 @@ public:
   : resolver_(std::move(resolver))
   , pk_(std::move(id))
   , state_(object_state::Persistent) {
+    inherit_tracker();
   }
 
   // Lazy owner lookup
@@ -51,6 +56,7 @@ public:
   , resolver_(std::move(resolver))
   , lookup_kind_(object_lookup_kind::owner_id)
   , state_(object_state::Persistent) {
+    inherit_tracker();
   }
 
   // Eager
@@ -59,6 +65,7 @@ public:
   , resolver_(std::move(resolver))
   , pk_(obj_ ? primary_key_resolver::resolve_object(*obj_).pk : identifier{})
   , state_(obj_ ? object_state::Persistent : object_state::Detached) {
+    inherit_tracker();
   }
 
   // Eager owner lookup
@@ -70,6 +77,7 @@ public:
   , pk_(obj_ ? primary_key_resolver::resolve_object(*obj_).pk : identifier{})
   , lookup_kind_(object_lookup_kind::owner_id)
   , state_(obj_ ? object_state::Persistent : object_state::Detached) {
+    inherit_tracker();
   }
 
   // Transient
@@ -204,12 +212,62 @@ public:
 
   void change_state(const object_state state) {
     std::lock_guard lock(mutex_);
+    if (state_ != state) {
+      ++generation_;
+    }
     state_ = state;
     ++generation_;
   }
+
 private:
   friend class object_ptr<Type>;
   friend struct object_ptr_access;
+
+  result<void, error> validate_tracker_association(const std::shared_ptr<change_tracker> &tracker) const {
+    if (!tracker) {
+      return failure(error(error_code::Failure, "Cannot associate an empty object modification tracker"));
+    }
+    std::lock_guard lock(mutex_);
+    if (!tracker_assigned_) {
+      return ok<void>();
+    }
+    const auto current = tracker_.lock();
+    if (!current) {
+      return failure(error(error_code::Failure, "Cannot associate an object proxy with an expired session tracker"));
+    }
+    if (current != tracker) {
+      return failure(error(error_code::Failure, "Object proxy is already owned by another session"));
+    }
+    return ok<void>();
+  }
+
+  result<bool, error> associate_tracker(const std::shared_ptr<change_tracker> &tracker) {
+    if (!tracker) {
+      return failure(error(error_code::Failure, "Cannot associate an empty object modification tracker"));
+    }
+    std::lock_guard lock(mutex_);
+    if (tracker_assigned_) {
+      const auto current = tracker_.lock();
+      if (!current) {
+        return failure(error(error_code::Failure, "Cannot associate an object proxy with an expired session tracker"));
+      }
+      if (current != tracker) {
+        return failure(error(error_code::Failure, "Object proxy is already owned by another session"));
+      }
+      return ok(false);
+    }
+    tracker_ = tracker;
+    tracker_assigned_ = true;
+    ++generation_;
+    return ok(true);
+  }
+
+  void detach_tracker() {
+    std::lock_guard lock(mutex_);
+    tracker_.reset();
+    tracker_assigned_ = false;
+    ++generation_;
+  }
 
   [[nodiscard]] std::shared_ptr<Type> mutable_object() const {
     return resolve_object();
@@ -225,6 +283,15 @@ private:
       throw std::logic_error("The object proxy's session tracker has expired");
     }
     return tracker;
+  }
+
+  void inherit_tracker() {
+    if (const auto resolver = resolver_.lock()) {
+      if (const auto tracker = resolver->change_tracker()) {
+        tracker_ = tracker;
+        tracker_assigned_ = true;
+      }
+    }
   }
 
   std::shared_ptr<Type> resolve_object() const {
